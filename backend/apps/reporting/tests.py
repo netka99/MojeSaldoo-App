@@ -879,7 +879,7 @@ class ShopReconciliationViewTests(TestCase):
 
         # Invoice
         self.invoice = Invoice.objects.create(
-            company=self.co, customer=self.customer,
+            company=self.co, customer=self.customer, order=self.order,
             invoice_number="FV/2026/0001",
             issue_date=self.delivery_date,
             sale_date=self.delivery_date,

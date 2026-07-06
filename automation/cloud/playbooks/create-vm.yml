@@ -1,0 +1,94 @@
+---
+- hosts: localhost
+  vars:
+    # Never hardcode this: export HCLOUD_TOKEN=... or pass -e hetzner_api_token=...
+    hetzner_api_token: "{{ lookup('env', 'HCLOUD_TOKEN') }}"
+    cloud_hostname: web-1
+    ssh_port: 22
+    cloud_server_type: cpx12
+    cloud_image: centos-stream-10
+    cloud_location: nbg1 # fsn1 or nbg1
+    # The local key registered with Hetzner and injected into root's
+    # authorized_keys, so it is also what Ansible connects with below.
+    ssh_key_name: zedr-ssh
+    ssh_private_key_file: "~/.ssh/id_ed25519"
+    ssh_public_key_file: "{{ ssh_private_key_file }}.pub"
+  tasks:
+    - name: "Check that a Hetzner API token is available"
+      assert:
+        that: hetzner_api_token | default('', true) | length > 0
+        fail_msg: >-
+          No Hetzner Cloud API token found. Export HCLOUD_TOKEN in your shell
+          or run with -e hetzner_api_token=<token>.
+        quiet: true
+
+    - name: "Gather existing SSH keys"
+      hcloud_ssh_key_info:
+        api_token: "{{ hetzner_api_token }}"
+        name: "{{ ssh_key_name }}"
+      register: existing_ssh_key
+
+    - name: "Create SSH public key for controller"
+      hcloud_ssh_key:
+        state: present
+        api_token: "{{ hetzner_api_token }}"
+        name: "{{ ssh_key_name }}"
+        public_key: "{{ lookup('file', ssh_public_key_file | expanduser) }}"
+        labels:
+          owner: zedr
+          location: leesti
+      when: existing_ssh_key.hcloud_ssh_key_info | length == 0
+
+    - name: "Gather existing servers"
+      hcloud_server_info:
+        api_token: "{{ hetzner_api_token }}"
+        name: "{{ cloud_hostname }}"
+      register: existing_server
+
+    - name: "Create the main server"
+      hcloud_server:
+        api_token: "{{ hetzner_api_token }}"
+        name: "{{ cloud_hostname }}"
+        server_type: "{{ cloud_server_type }}"
+        image: "{{ cloud_image }}"
+        location: "{{ cloud_location }}"
+        labels:
+          owner: zedr
+          role: web
+          app: web
+        ssh_keys:
+          - "{{ ssh_key_name }}"
+        state: present
+      register: created_server
+      when: existing_server.hcloud_server_info | length == 0
+
+    - name: "Determine the server facts"
+      set_fact:
+        server: "{{ created_server.hcloud_server if created_server.changed else existing_server.hcloud_server_info[0] }}"
+
+    - name: Print the gathered infos
+      debug:
+        var: server
+
+    - wait_for:
+        host: "{{ server['ipv4_address'] }}"
+        delay: 1
+        timeout: 120
+        port: "{{ ssh_port }}"
+
+    - add_host:
+        name: "{{ server['ipv4_address'] }}"
+        ansible_user: root
+        ansible_ssh_port: "{{ ssh_port }}"
+        # Bootstrap with the control host's key (the one registered as the
+        # Hetzner zedr-ssh key that gets injected into root's authorized_keys).
+        ansible_ssh_private_key_file: "{{ ssh_private_key_file }}"
+        # The VM is freshly created, so its host key is not yet in known_hosts.
+        # Skip strict checking so the first non-interactive connection doesn't
+        # stall on ssh-askpass / host key verification. IdentitiesOnly ensures
+        # only the key above is offered (root only accepts that one).
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes"
+        groups:
+          - mojesaldoo_vms
+
+- import_playbook: ../../vms/playbooks/provision-vm.yml

@@ -1,7 +1,13 @@
 import uuid
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
+
+
+class NullableEmailUserManager(UserManager):
+    @classmethod
+    def normalize_email(cls, email):
+        return super().normalize_email(email) or None
 
 
 class User(AbstractUser):

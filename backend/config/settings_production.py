@@ -7,12 +7,12 @@ from urllib.parse import urlparse
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-your-secret-key-here'
+SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '*').split(',')
 
 # Application definition
 INSTALLED_APPS = [
@@ -40,12 +40,19 @@ INSTALLED_APPS = [
     'apps.ksef',
     'apps.reporting',
     'apps.cost_allocation',
+    'apps.fixed_costs',
     'apps.production',
     'apps.inventory',
+    'apps.activity',
+    'apps.cash_flow',
+    'apps.sales_reports',
+    'apps.purchase_documents',
+    'apps.purchase_orders',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'apps.activity.middleware.ActivityLogMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -140,6 +147,7 @@ REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
     ],
+    'EXCEPTION_HANDLER': 'apps.activity.exceptions.activity_exception_handler',
 }
 
 # CORS settings
@@ -189,6 +197,17 @@ KSEF_KEY_PATH = BASE_DIR / 'media' / 'keys'
 EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'MojeSaldoo <noreply@mojesaldoo.pl>')
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
+
+# Web Push (VAPID) — self-hosted, no Firebase needed.
+# Generate keys once with: python -c "from py_vapid import Vapid; v=Vapid(); v.generate_keys(); print(v.private_pem().decode())"
+# VAPID_PUBLIC_KEY: uncompressed EC point, base64url-encoded (no padding) — sent to browser
+# VAPID_PRIVATE_KEY: full PEM string — used by pywebpush to sign push requests (set via env in production)
+VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
+VAPID_PUBLIC_KEY = os.environ.get(
+    'VAPID_PUBLIC_KEY',
+    'BOLHgboPBSpvCYeLmbsriNZvawjj042M9yAfAWGGgVPh-CBJ7OI5DzeEg6VQix-2JZi0hHSwWp4bsN5hiX19pQE',
+)
+VAPID_CLAIMS_EMAIL = os.environ.get('VAPID_CLAIMS_EMAIL', 'mailto:admin@mojesaldoo.pl')
 
 # Logging configuration
 LOGGING = {

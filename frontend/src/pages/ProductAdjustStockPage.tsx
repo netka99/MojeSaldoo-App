@@ -171,7 +171,7 @@ export function ProductAdjustStockPage() {
                     id="movement-type"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     value={movementType}
-                    onChange={(e) => setMovementType(e.target.value as StockMovementType)}
+                    onChange={(e) => setMovementType(e.target.value as typeof MOVEMENT_TYPES[number])}
                   >
                     {MOVEMENT_TYPES.map((t) => (
                       <option key={t} value={t}>
