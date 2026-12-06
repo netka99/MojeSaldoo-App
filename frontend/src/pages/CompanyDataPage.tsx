@@ -9,6 +9,7 @@ import { useDeleteLogoMutation, useUpdateCompanyMutation, useUploadLogoMutation 
 import { useResolvedCompanyId } from '@/hooks/useResolvedCompanyId';
 import type { CompanyWrite } from '@/types';
 import { cn } from '@/lib/utils';
+import { api } from '@/services/api';
 
 type CompanyRow = {
   id: string;
@@ -218,9 +219,157 @@ function BackButton() {
 const cardCls = 'rounded-2xl border border-slate-200 bg-white p-4 md:rounded-3xl md:p-6';
 const primaryBtnCls = 'rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50';
 const quietBtnCls = 'rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
+const fieldLabelCls = 'mb-1.5 block text-sm font-medium text-slate-800';
+
+function PasswordInput({ id, value, onChange, autoComplete }: { id: string; value: string; onChange: (v: string) => void; autoComplete?: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        type={show ? 'text' : 'password'}
+        className="field-ios w-full pr-10"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete={autoComplete}
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        className="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600"
+        aria-label={show ? 'Ukryj hasło' : 'Pokaż hasło'}
+      >
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+          {show
+            ? <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" strokeLinecap="round" /><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" strokeLinecap="round" /><line x1="1" y1="1" x2="23" y2="23" strokeLinecap="round" /></>
+            : <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
+          }
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function MyProfileSection({
+  user,
+  onSaved,
+}: {
+  user: { first_name: string; last_name: string };
+  onSaved: () => Promise<void>;
+}) {
+  const [firstName, setFirstName] = useState(user.first_name);
+  const [lastName, setLastName] = useState(user.last_name);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSave = async () => {
+    setError(null);
+    setFieldErrors({});
+    setSaved(false);
+    setSaving(true);
+    try {
+      const body: Record<string, string> = { first_name: firstName, last_name: lastName };
+      if (password) {
+        body.password = password;
+        body.current_password = currentPassword;
+      }
+      await api.patch('/auth/me/', body);
+      await onSaved();
+      setPassword('');
+      setCurrentPassword('');
+      setSaved(true);
+    } catch (e: unknown) {
+      if (e && typeof e === 'object' && 'response' in e) {
+        const resp = (e as { response?: { data?: unknown } }).response;
+        if (resp?.data && typeof resp.data === 'object') {
+          setFieldErrors(resp.data as Record<string, string>);
+          return;
+        }
+      }
+      setError(e instanceof Error ? e.message : 'Nie udało się zapisać');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className={cardCls}>
+      <SectionHeading title="Moje dane" hint="Twoje imię i hasło do logowania.">
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </SectionHeading>
+      <div className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className={fieldLabelCls} htmlFor="profile-first-name">Imię</label>
+            <input
+              id="profile-first-name"
+              className={cn('field-ios w-full', firstName ? 'border-solid border-slate-300 bg-white' : 'border-dashed border-slate-300 bg-[#F2F2F7] placeholder:text-slate-400')}
+              value={firstName}
+              onChange={(e) => { setFirstName(e.target.value); setSaved(false); }}
+              placeholder="np. Anna"
+            />
+          </div>
+          <div>
+            <label className={fieldLabelCls} htmlFor="profile-last-name">
+              Nazwisko <span className="font-normal text-slate-400">(opcjonalne)</span>
+            </label>
+            <input
+              id="profile-last-name"
+              className={cn('field-ios w-full', lastName ? 'border-solid border-slate-300 bg-white' : 'border-dashed border-slate-300 bg-[#F2F2F7] placeholder:text-slate-400')}
+              value={lastName}
+              onChange={(e) => { setLastName(e.target.value); setSaved(false); }}
+              placeholder="np. Kowalska"
+            />
+          </div>
+        </div>
+        <div>
+          <label className={fieldLabelCls} htmlFor="profile-new-password">
+            Nowe hasło <span className="font-normal text-slate-400">(pozostaw puste, by nie zmieniać)</span>
+          </label>
+          <PasswordInput
+            id="profile-new-password"
+            value={password}
+            onChange={(v) => { setPassword(v); setSaved(false); }}
+            autoComplete="new-password"
+          />
+        </div>
+        {password && (
+          <div>
+            <label className={fieldLabelCls} htmlFor="profile-current-password">
+              Obecne hasło <span className="font-normal text-slate-400">(wymagane do zmiany)</span>
+            </label>
+            <PasswordInput
+              id="profile-current-password"
+              value={currentPassword}
+              onChange={(v) => { setCurrentPassword(v); setFieldErrors({}); }}
+              autoComplete="current-password"
+            />
+            {fieldErrors.current_password && (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.current_password}</p>
+            )}
+          </div>
+        )}
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        {saved && <p className="text-sm font-medium text-emerald-700">Zapisano.</p>}
+        <div>
+          <button type="button" className={primaryBtnCls} disabled={saving} onClick={() => void handleSave()}>
+            {saving ? 'Zapisywanie…' : 'Zapisz moje dane'}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export function CompanyDataPage() {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const resolved = useResolvedCompanyId();
   const updateCompany = useUpdateCompanyMutation();
   const uploadLogo = useUploadLogoMutation();
@@ -495,6 +644,8 @@ export function CompanyDataPage() {
             )}
           </div>
         </form>
+
+        {user && <MyProfileSection user={user} onSaved={refreshUser} />}
       </div>
     </div>
   );

@@ -493,6 +493,110 @@ function WorkflowSettingsSection({ companyId, canEdit }: WorkflowSettingsSection
 }
 
 // ---------------------------------------------------------------------------
+// WZ Print Settings Section
+// ---------------------------------------------------------------------------
+
+function WzPrintSettingsSection({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
+  const { data: settings, isPending, isError } = useWorkflowSettingsQuery(companyId);
+  const updateMutation = useUpdateWorkflowSettingsMutation(companyId);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  if (isPending) return <p className="text-sm text-slate-400">Ładowanie…</p>;
+  if (isError || !settings) return <p className="text-sm text-destructive">Błąd ładowania ustawień.</p>;
+
+  const save = async (patch: Partial<{ wz_print_copies: 1 | 2 | 3; wz_print_show_prices: boolean; wz_print_show_returns: boolean }>) => {
+    if (!canEdit) return;
+    setSaveError(null);
+    try {
+      await updateMutation.mutateAsync(patch);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Błąd zapisu');
+    }
+  };
+
+  return (
+    <section aria-labelledby="wz-print-heading" className="flex flex-col gap-3">
+      <div>
+        <h2 id="wz-print-heading" className="text-sm font-semibold text-slate-900">Wydruk WZ</h2>
+        <p className="text-xs text-slate-500">Dostosuj wygląd i zawartość drukowanych dokumentów WZ.</p>
+      </div>
+
+      {saveError && <p className="text-sm text-destructive">{saveError}</p>}
+
+      {/* Copies */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="px-4 py-3 border-b border-slate-100">
+          <p className="text-sm font-medium text-slate-800">Rozmiar wydruku WZ</p>
+          <p className="text-xs text-slate-500">Ile dokumentów mieści się na jednej stronie A4. Przy 2 lub 3 — tnie się kartkę i każdy pasek to osobne WZ.</p>
+        </div>
+        {([
+          { value: 1, label: 'Pełna strona A4', desc: 'Jeden dokument na całą stronę A4' },
+          { value: 2, label: '2 paski na stronie (~15 cm)', desc: 'Dwa dokumenty na jednej stronie A4' },
+          { value: 3, label: '3 paski na stronie (~10 cm)', desc: 'Trzy dokumenty na jednej stronie A4' },
+        ] as const).map(({ value, label, desc }) => (
+          <label key={value} className={cn('flex cursor-pointer items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 last:border-0', !canEdit && 'cursor-default opacity-60')}>
+            <div>
+              <p className="text-sm font-medium text-slate-800">{label}</p>
+              <p className="text-xs text-slate-400">{desc}</p>
+            </div>
+            <input
+              type="radio"
+              name="wz_print_copies"
+              value={value}
+              checked={settings.wz_print_copies === value}
+              disabled={!canEdit || updateMutation.isPending}
+              onChange={() => void save({ wz_print_copies: value })}
+              className="accent-primary h-4 w-4 shrink-0"
+            />
+          </label>
+        ))}
+      </div>
+
+      {/* Toggles */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100">
+        {([
+          {
+            field: 'wz_print_duplicate' as const,
+            label: 'Drukuj oryginał i kopię',
+            desc: 'Każde WZ drukuje się 2 razy — jeden egzemplarz zostaje u klienta.',
+          },
+          {
+            field: 'wz_print_show_prices' as const,
+            label: 'Pokaż ceny na wydruku',
+            desc: 'Wyświetla ceny jednostkowe i wartości pozycji. Wyłącz jeśli kierowca nie powinien widzieć cen.',
+          },
+          {
+            field: 'wz_print_show_returns' as const,
+            label: 'Pokaż sekcję zwrotów',
+            desc: 'Tabela na zwroty i opakowania do ręcznego wypełnienia przy dostawie.',
+          },
+        ]).map(({ field, label, desc }) => (
+          <div key={field} className="flex items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="text-sm font-medium text-slate-800">{label}</p>
+              <p className="text-xs text-slate-500">{desc}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings[field]}
+              disabled={!canEdit || updateMutation.isPending}
+              onClick={() => void save({ [field]: !settings[field] })}
+              className={cn(
+                'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:cursor-default disabled:opacity-50',
+                settings[field] ? 'bg-primary' : 'bg-slate-200',
+              )}
+            >
+              <span className={cn('pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200', settings[field] ? 'translate-x-5' : 'translate-x-0')} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Price Input Mode Section
 // ---------------------------------------------------------------------------
 
@@ -1427,9 +1531,7 @@ export function CompanySettingsPage() {
     <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pb-10 pt-8 sm:px-6">
       <header>
         <h1 className="text-xl font-bold tracking-tight text-slate-900">Ustawienia firmy</h1>
-        <p className="mt-1 text-xs text-slate-500">
-          Moduły i ustawienia bieżącej firmy.
-        </p>
+        <p className="mt-1 text-xs text-slate-500">Moduły i ustawienia bieżącej firmy.</p>
         {isUnsynced && (
           <p className="mt-3 rounded-2xl border border-[#F3D072] bg-[#FFFBEB] px-3 py-2 text-sm text-slate-800" role="status">
             Nie ustawiono bieżącej firmy. Pokazujemy pierwszą firmę z Twojego konta.
@@ -1446,7 +1548,20 @@ export function CompanySettingsPage() {
         <div className={cn(cardCls, 'p-4 md:p-6')}>
           {currentCompany ? (
             <>
-              <p className="text-base font-semibold text-slate-900">{currentCompany.name}</p>
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-base font-semibold text-slate-900">{currentCompany.name}</p>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span
+                    className="flex h-5 w-5 cursor-default items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-500"
+                    title="Nazwa, adres, konto bankowe, logo, NIP, REGON, KRS, BDO"
+                  >
+                    i
+                  </span>
+                  <Link to="/settings/company-data" className={quietBtnCls}>
+                    Edytuj dane firmy
+                  </Link>
+                </div>
+              </div>
               <dl className="mt-3 grid gap-2 sm:grid-cols-2">
                 {[
                   { label: 'NIP', value: pickCompanyField(currentCompany, 'nip', 'nip') },
@@ -1472,18 +1587,6 @@ export function CompanySettingsPage() {
                     </div>
                   ))}
               </dl>
-              <Link
-                to="/settings/company-data"
-                className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-3 py-2.5 hover:bg-slate-50"
-              >
-                <span>
-                  <span className="block text-sm font-semibold text-slate-900">Edytuj dane firmy</span>
-                  <span className="block text-xs text-slate-500">Nazwa, adres, konto bankowe i logo</span>
-                </span>
-                <svg className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-                  <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </Link>
             </>
           ) : (
             <p className="text-sm text-slate-600">Brak danych firmy.</p>
@@ -1500,6 +1603,11 @@ export function CompanySettingsPage() {
       />
 
       <WorkflowSettingsSection
+        companyId={companyId}
+        canEdit={user?.is_company_admin === true || user?.permissions?.can_manage_settings === true}
+      />
+
+      <WzPrintSettingsSection
         companyId={companyId}
         canEdit={user?.is_company_admin === true || user?.permissions?.can_manage_settings === true}
       />

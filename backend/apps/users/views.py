@@ -91,6 +91,31 @@ class CurrentUserView(APIView):
     def get(self, request):
         return Response({"user": UserSerializer(request.user).data}, status=status.HTTP_200_OK)
 
+    def patch(self, request):
+        user = request.user
+        allowed = {"first_name", "last_name", "email", "password", "current_password"}
+        data = {k: v for k, v in request.data.items() if k in allowed}
+        if "password" in data:
+            current_password = data.get("current_password", "")
+            if not current_password:
+                return Response(
+                    {"current_password": "Podaj obecne hasło, aby je zmienić."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not user.check_password(current_password):
+                return Response(
+                    {"current_password": "Obecne hasło jest nieprawidłowe."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            from django.contrib.auth.password_validation import validate_password as _vp
+            _vp(data["password"], user)
+            user.set_password(data["password"])
+        for field in ("first_name", "last_name", "email"):
+            if field in data:
+                setattr(user, field, data[field])
+        user.save()
+        return Response({"user": UserSerializer(user).data}, status=status.HTTP_200_OK)
+
 
 def _ensure_company_modules(company: Company) -> None:
     for key, _label in CompanyModule.MODULE_CHOICES:

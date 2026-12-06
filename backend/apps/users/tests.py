@@ -409,6 +409,56 @@ class CurrentUserIncludesCurrentCompanyTests(TestCase):
         self.assertIsNone(response.data["user"]["current_company_role"])
 
 
+class CurrentUserPatchTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="patch-user",
+            email="patch@test.com",
+            password="oldpassword1",
+            first_name="",
+            last_name="",
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_patch_first_and_last_name(self):
+        r = self.client.patch(reverse("current_user"), {"first_name": "Anna", "last_name": "Kowalska"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(r.data["user"]["first_name"], "Anna")
+        self.assertEqual(r.data["user"]["last_name"], "Kowalska")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Anna")
+
+    def test_patch_password_requires_current_password(self):
+        r = self.client.patch(reverse("current_user"), {"password": "newpassword123"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("current_password", r.data)
+
+    def test_patch_password_rejects_wrong_current_password(self):
+        r = self.client.patch(reverse("current_user"), {"password": "newpassword123", "current_password": "wrongpass"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("current_password", r.data)
+
+    def test_patch_password_with_correct_current_password(self):
+        r = self.client.patch(reverse("current_user"), {"password": "newpassword123", "current_password": "oldpassword1"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("newpassword123"))
+
+    def test_patch_ignores_disallowed_fields(self):
+        r = self.client.patch(reverse("current_user"), {"is_staff": True, "first_name": "X"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_staff)
+        self.assertEqual(self.user.first_name, "X")
+
+    def test_patch_requires_auth(self):
+        self.client.logout()
+        r = self.client.patch(reverse("current_user"), {"first_name": "X"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
 class CompanyPermissionTests(TestCase):
     def setUp(self):
         self.factory = APIRequestFactory()
