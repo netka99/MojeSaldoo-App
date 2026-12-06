@@ -17,23 +17,51 @@
 }
 
 .wz-print-title-block {
-  margin-bottom: 16px;
-  padding-bottom: 12px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
   border-bottom: 2px solid #000;
 }
 
+.wz-print-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 0;
+}
+
 .wz-print-title {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.wz-print-doc-box {
+  border: 1px solid #000;
+  padding: 4px 10px;
+  text-align: right;
+  min-width: 140px;
+}
+
+.wz-print-doc-number {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wz-print-doc-date {
+  margin: 0;
+  font-size: 11px;
+  color: #333;
+  line-height: 1.4;
 }
 
 .wz-print-meta {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  display: none;
 }
 
 .wz-print-meta li {
@@ -48,46 +76,62 @@
 .wz-print-parties {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px 20px;
-  margin-bottom: 16px;
+  gap: 0 12px;
+  margin-bottom: 10px;
 }
 
-@media (max-width: 520px) {
-  .wz-print-parties {
-    grid-template-columns: 1fr;
-  }
+.wz-print-party-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.wz-print-party-title {
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #000;
+  margin: 0 0 2px 1px;
+  line-height: 1;
 }
 
 .wz-print-party-box {
   border: 1px solid #000;
-  padding: 10px 12px;
-}
-
-.wz-print-party-title {
-  margin: 0 0 6px;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding: 5px 8px 6px;
+  flex: 1;
 }
 
 .wz-print-party-body {
   margin: 0;
   font-size: 11px;
+  font-weight: 600;
 }
 
 .wz-print-party-lines {
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .wz-print-party-lines li {
-  margin: 0 0 2px;
+  margin: 0;
+  line-height: 1.4;
+  font-size: 11px;
+}
+
+.wz-print-party-lines li:first-child {
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.wz-print-party-lines li:not(:first-child) {
+  color: #222;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .wz-print-table-wrap {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .wz-print-table {
@@ -140,35 +184,34 @@
 }
 
 .wz-print-empty-row td {
-  height: 22px;
+  height: 16px;
 }
 
 .wz-print-signatures {
-  margin-top: 28px;
+  margin-top: 16px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px 24px;
+  flex-wrap: nowrap;
+  gap: 8px 12px;
   justify-content: space-between;
 }
 
 .wz-print-signature {
-  flex: 1 1 140px;
-  min-width: 120px;
-  max-width: 200px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .wz-print-sig-label {
-  margin: 0 0 6px;
-  font-size: 10px;
+  margin: 0 0 4px;
+  font-size: 9px;
   font-weight: 700;
 }
 
 .wz-print-sig-value {
-  min-height: 32px;
+  min-height: 22px;
   margin: 0;
-  padding: 4px 0;
+  padding: 2px 0;
   border-bottom: 1px solid #000;
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .wz-print-footer {

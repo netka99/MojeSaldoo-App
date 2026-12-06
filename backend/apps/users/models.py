@@ -401,6 +401,30 @@ class CompanyWorkflowSettings(models.Model):
         ),
     )
 
+    # --- WZ print settings ---
+    WZ_PRINT_COPIES_CHOICES = [
+        (1, '1 WZ na stronie A4'),
+        (2, '2 WZ na stronie A4 (jedna nad drugą)'),
+        (3, '3 WZ na stronie A4 (pasy poziome ~10cm)'),
+    ]
+    wz_print_copies = models.PositiveSmallIntegerField(
+        default=1,
+        choices=WZ_PRINT_COPIES_CHOICES,
+        help_text="How many WZ copies to print per A4 page (1, 2, or 3).",
+    )
+    wz_print_duplicate = models.BooleanField(
+        default=False,
+        help_text="If True, print each WZ twice (oryginał + kopia).",
+    )
+    wz_print_show_prices = models.BooleanField(
+        default=False,
+        help_text="If True, include unit prices and totals on the WZ printout.",
+    )
+    wz_print_show_returns = models.BooleanField(
+        default=True,
+        help_text="If True, include the returns/packaging confirmation table on the WZ printout.",
+    )
+
     # Timestamps tracking when each boolean flag was last changed (None = never changed).
     orders_required_changed_at = models.DateTimeField(null=True, blank=True)
     wz_required_before_invoice_changed_at = models.DateTimeField(null=True, blank=True)

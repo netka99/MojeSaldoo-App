@@ -75,8 +75,11 @@ function NavSectionMagazyn() {
   const canInventory = usePermission('can_manage_inventory');
   const canRW = usePermission('can_manage_stock_moves');
   const canDelivery = usePermission('can_manage_delivery');
-  const hasDocuments = (deliveryEnabled && canDelivery)
-    || (warehousesEnabled && canRW);
+  const hasWZ = deliveryEnabled && canDelivery;
+  const hasRW = warehousesEnabled && canRW;
+  const hasDocuments = hasWZ || hasRW;
+  const hasMultipleDocSections = hasWZ && hasRW;
+  const documentsDefaultTo = hasWZ ? '/documents/wz' : '/documents/rw';
   const anyEnabled = (productsEnabled && canProducts)
     || (warehousesEnabled && (canWarehouses || canInventory || canRW))
     || hasDocuments;
@@ -101,16 +104,16 @@ function NavSectionMagazyn() {
           </AppNavItemLink>
         )}
         {hasDocuments && (
-          <AppNavItemLink to="/documents" end icon={<NavGlyph name="files" />}>
-            Dokumenty
+          <AppNavItemLink to={documentsDefaultTo} end={!hasMultipleDocSections} icon={<NavGlyph name="files" />}>
+            {hasMultipleDocSections ? 'Dokumenty' : (hasWZ ? 'Wydania (WZ)' : 'Ruchy (RW/MM)')}
           </AppNavItemLink>
         )}
-        {deliveryEnabled && canDelivery && (
+        {hasMultipleDocSections && hasWZ && (
           <AppNavItemLink to="/documents/wz" className="pl-7 text-muted-foreground" icon={<NavGlyph name="truck" />}>
             Wydania (WZ)
           </AppNavItemLink>
         )}
-        {warehousesEnabled && canRW && (
+        {hasMultipleDocSections && hasRW && (
           <AppNavItemLink to="/documents/rw" className="pl-7 text-muted-foreground" icon={<NavGlyph name="layers" />}>
             Ruchy (RW/MM)
           </AppNavItemLink>
@@ -168,7 +171,7 @@ function NavSectionZakupy() {
           </ModuleNavItem>
         )}
         {purchasingEnabled && canPurchasing && (
-          <AppNavItemLink to="/documents/pz" className="pl-7 text-muted-foreground" icon={<NavGlyph name="inbox" />}>
+          <AppNavItemLink to="/documents/pz" icon={<NavGlyph name="inbox" />}>
             Przyjęcia (PZ)
           </AppNavItemLink>
         )}

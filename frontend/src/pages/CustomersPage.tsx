@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { CustomerList } from '@/components/features/customers/CustomerList';
 import { CustomerImportDialog } from '@/components/features/customers/CustomerImportDialog';
-import { Button } from '@/components/ui/Button';
 import { authStorage } from '@/services/api';
 import { useCustomerListQuery } from '@/query/use-customers';
 import { usePermission } from '@/hooks/usePermission';
@@ -60,46 +59,41 @@ export function CustomersPage() {
   const totalCount = data?.count ?? 0;
 
   return (
-    <div className="safe-area-pt safe-area-pb mx-auto max-w-xl space-y-4 px-4 pb-8 pt-4 sm:max-w-2xl sm:px-6 lg:max-w-3xl">
+    <div className="safe-area-pt safe-area-pb mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-4">
+      {canManageCustomers && (
+        <div className="flex items-center justify-end gap-3">
+          <button
+            type="button"
+            className="px-1 py-1 text-sm font-medium text-slate-700 hover:underline"
+            onClick={() => setImportOpen(true)}
+          >
+            Importuj
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 px-1 py-1 text-sm font-medium text-primary hover:underline"
+            onClick={() => navigate('/customers/new')}
+          >
+            <PlusIcon className="h-4 w-4" />
+            Nowy klient
+          </button>
+        </div>
+      )}
       <header className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="shadow-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-card text-on-surface transition-colors hover:bg-surface-low/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:h-10 md:w-10"
           aria-label="Wstecz"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="text-[1.25rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[1.375rem]">
-            Klienci
-          </h1>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Klienci</h1>
+          <p className="mt-1 text-xs text-slate-500">
             {isFetching && totalCount === 0 ? 'Ładowanie…' : contractorCountLabel(totalCount)}
           </p>
         </div>
-        {canManageCustomers && (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={() => setImportOpen(true)}
-            >
-              Importuj
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              className="shrink-0 rounded-full"
-              onClick={() => navigate('/customers/new')}
-              aria-label="Dodaj kontrahenta"
-            >
-              <PlusIcon className="h-5 w-5" />
-            </Button>
-          </>
-        )}
       </header>
 
       {importOpen && <CustomerImportDialog onClose={() => setImportOpen(false)} />}

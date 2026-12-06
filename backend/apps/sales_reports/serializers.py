@@ -7,9 +7,9 @@ from .models import DailySalesReport, DailySalesReportItem, SalesReportTemplate
 
 
 class SalesReportItemSerializer(serializers.ModelSerializer):
-    # Accept UUID string for product (matches frontend Product.id which is uuid)
+    # Accept UUID string for product (Product.id is a UUID primary key)
     product = serializers.SlugRelatedField(
-        slug_field="uuid",
+        slug_field="id",
         queryset=Product.objects.all(),
         required=False,
         allow_null=True,
@@ -36,7 +36,7 @@ class SalesReportItemSerializer(serializers.ModelSerializer):
         ret = super().to_representation(instance)
         # Return product uuid string instead of pk
         if instance.product_id:
-            ret["product"] = str(instance.product.uuid)
+            ret["product"] = str(instance.product.id)
         return ret
 
 

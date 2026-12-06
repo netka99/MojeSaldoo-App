@@ -215,4 +215,47 @@ describe('OrderShopCard', () => {
     await user.keyboard(' ');
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it('shows order number in meta row', () => {
+    render(<OrderShopCard order={makeOrder({ order_number: 'ZAM/2026/0013' })} onClick={() => {}} />);
+    expect(screen.getByText('ZAM/2026/0013')).toBeInTheDocument();
+  });
+
+  it('shows delivery date in meta row', () => {
+    render(<OrderShopCard order={makeOrder({ delivery_date: '2026-11-17' })} onClick={() => {}} />);
+    expect(screen.getByText(/dost\./)).toBeInTheDocument();
+  });
+
+  it('shows Wyprod. badge when production_date is set', () => {
+    render(<OrderShopCard order={makeOrder({ production_date: '2026-11-15' })} onClick={() => {}} />);
+    expect(screen.getByText('Wyprod.')).toBeInTheDocument();
+  });
+
+  it('does not show Wyprod. badge when production_date is null', () => {
+    render(<OrderShopCard order={makeOrder({ production_date: null })} onClick={() => {}} />);
+    expect(screen.queryByText('Wyprod.')).not.toBeInTheDocument();
+  });
+
+  it('shows WZ number badge', () => {
+    render(
+      <OrderShopCard
+        order={makeOrder({ wz_numbers: [{ id: 'wz-1', number: 'WZ/2026/0013' }] })}
+        onClick={() => {}}
+      />,
+    );
+    expect(screen.getByText('WZ/2026/0013')).toBeInTheDocument();
+  });
+
+  it('shows warning icon on WZ with corrections', () => {
+    render(
+      <OrderShopCard
+        order={makeOrder({
+          wz_numbers: [{ id: 'wz-1', number: 'WZ/2026/0017', corrections: [{ id: 'wz-kor-1', number: 'WZK/2026/0001' }] }],
+        })}
+        onClick={() => {}}
+      />,
+    );
+    const icon = screen.getByLabelText('korekta');
+    expect(icon).toBeInTheDocument();
+  });
 });

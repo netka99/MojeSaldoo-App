@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { usePermission } from '@/hooks/usePermission';
 import { useAuth } from '@/context/AuthContext';
-import { useMyCompaniesQuery } from '@/query/use-companies';
+import { useMyCompaniesQuery, useWorkflowSettingsQuery } from '@/query/use-companies';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import {
@@ -557,10 +557,10 @@ function QuickReturnModal({ wz, onClose, onSaved }: { wz: QuickReturnState; onCl
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const adjustQty = (pid: string, delta: number, max: number) => {
+  const adjustQty = (pid: string, delta: number) => {
     setQtys((prev) => {
       const cur = parseFloat(prev[pid] ?? '0') || 0;
-      const next = Math.max(0, Math.min(max, cur + delta));
+      const next = Math.max(0, cur + delta);
       return { ...prev, [pid]: String(next) };
     });
   };
@@ -642,19 +642,19 @@ function QuickReturnModal({ wz, onClose, onSaved }: { wz: QuickReturnState; onCl
             const deliveredQty = item.quantity_actual !== null && item.quantity_actual !== undefined && item.quantity_actual !== ''
               ? item.quantity_actual
               : item.quantity_planned;
-            const max = parseFloat(String(deliveredQty)) || 0;
+            const deliveredQtyNum = parseFloat(String(deliveredQty)) || 0;
             const cur = parseFloat(qtys[pid] ?? '0') || 0;
             const unit = item.product_unit?.trim() || 'szt.';
             return (
               <div key={pid} className="px-4 py-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <p className="text-sm text-slate-800">{item.product_name}</p>
-                  <span className="text-xs text-slate-400">max {fmtQty(max)} {unit}</span>
+                  <span className="text-xs text-slate-400">WZ: {fmtQty(deliveredQtyNum)} {unit}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => adjustQty(pid, -1, max)}
+                    onClick={() => adjustQty(pid, -1)}
                     disabled={cur <= 0}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 disabled:opacity-30"
                     aria-label="Zmniejsz"
@@ -675,8 +675,7 @@ function QuickReturnModal({ wz, onClose, onSaved }: { wz: QuickReturnState; onCl
                   />
                   <button
                     type="button"
-                    onClick={() => adjustQty(pid, 1, max)}
-                    disabled={cur >= max}
+                    onClick={() => adjustQty(pid, 1)}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-white disabled:opacity-30"
                     aria-label="Zwiększ"
                   >
@@ -902,6 +901,7 @@ function ExpandableDocRow({
   wzQuickReturns,
   onQuickReturn,
   showDriver,
+  isNew,
 }: {
   row: DeliveryDocument;
   printMode: boolean;
@@ -910,6 +910,7 @@ function ExpandableDocRow({
   wzQuickReturns: boolean;
   onQuickReturn: (row: DeliveryDocument) => void;
   showDriver?: boolean;
+  isNew?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const hasItems = (row.items?.length ?? 0) > 0;
@@ -917,7 +918,7 @@ function ExpandableDocRow({
   return (
     <>
       <tr
-        className={cn('border-b border-slate-100 hover:bg-slate-50', hasItems && 'cursor-pointer', expanded && 'border-b-0')}
+        className={cn('border-b border-slate-100 hover:bg-slate-50', hasItems && 'cursor-pointer', expanded && 'border-b-0', isNew && 'border-l-[3px] border-l-emerald-500 bg-emerald-50/60')}
         onClick={(e) => {
           if (!hasItems) return;
           if ((e.target as HTMLElement).closest('a, button, input')) return;
@@ -1135,11 +1136,21 @@ export function DeliveryDocumentsPageContent() {
   const { data: myCompanies } = useMyCompaniesQuery();
   const currentCompany = (myCompanies ?? []).find((c) => c.id === user?.current_company);
   const wzQuickReturns = currentCompany?.wz_quick_returns ?? false;
+  const { data: workflowSettings } = useWorkflowSettingsQuery(user?.current_company ?? '');
   const [quickReturnWz, setQuickReturnWz] = useState<QuickReturnState | null>(null);
   const canDelivery = usePermission('can_manage_delivery');
 
   const hasPermission = (key: keyof UserPermissions): boolean =>
     !!(user?.is_company_admin || user?.permissions?.[key]);
+
+  // --- Highlight newly created docs (passed via navigation state) ---
+  const location = useLocation();
+  const [newlyCreatedIds] = useState<Set<string>>(
+    () => new Set((location.state as { newWzIds?: string[] } | null)?.newWzIds ?? []),
+  );
+  useEffect(() => {
+    if (newlyCreatedIds.size > 0) window.history.replaceState({}, '');
+  }, [newlyCreatedIds]);
 
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -1337,7 +1348,7 @@ export function DeliveryDocumentsPageContent() {
     setPrintError(null);
     try {
       const previews = await Promise.all(ids.map((id) => deliveryService.fetchPreview(id)));
-      openMultiWZPrintWindow(previews);
+      openMultiWZPrintWindow(previews, workflowSettings);
       exitPrintMode();
     } catch (e) {
       setPrintError(e instanceof Error ? e.message : 'Błąd pobierania danych');
@@ -1548,7 +1559,7 @@ export function DeliveryDocumentsPageContent() {
               </div>
               <ul className="divide-y divide-border md:hidden">
                 {pagedListDocs.map((row: DeliveryDocument) => (
-                  <li key={row.id} className="py-4">
+                  <li key={row.id} className={cn('py-4 border-l-2', newlyCreatedIds.has(row.id) ? 'border-l-emerald-400 pl-3' : 'border-l-transparent')}>
                     <div className="flex flex-col gap-2">
                       <div className="flex items-start gap-2">
                         {printMode && row.document_type === 'WZ' && (
@@ -1725,6 +1736,7 @@ export function DeliveryDocumentsPageContent() {
                         wzQuickReturns={wzQuickReturns}
                         onQuickReturn={(r) => setQuickReturnWz({ wzId: r.id, wzNumber: r.document_number ?? r.id.slice(0, 8), wzDate: r.issue_date, items: r.items })}
                         showDriver={hasAnyDriver}
+                        isNew={newlyCreatedIds.has(row.id)}
                       />
                     ))}
                   </tbody>

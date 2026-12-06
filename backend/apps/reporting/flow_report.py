@@ -120,19 +120,19 @@ def _build_order_lines(order) -> list:
     wz_delivered: dict = {}
     wz_returned: dict = {}
     for wz in getattr(order, 'wz_docs', []):
-        # Only count quantities from fully delivered WZ documents.
-        # Draft/in_transit WZ items should not inflate delivered_qty.
-        if wz.status != DeliveryDocument.STATUS_DELIVERED:
-            continue
+        is_delivered = wz.status == DeliveryDocument.STATUS_DELIVERED
         for wi in getattr(wz, 'wz_items', []):
             pid = str(wi.product_id) if wi.product_id else None
             if pid is None:
                 continue
-            delivered = wi.quantity_actual if wi.quantity_actual is not None else wi.quantity_planned
-            wz_delivered[pid] = wz_delivered.get(pid, Decimal('0')) + (delivered or Decimal('0'))
-            # net_qty mode: returns embedded as quantity_returned on WZ lines
+            # Only count delivered_qty from fully delivered WZ documents.
+            # Draft/in_transit WZ items should not inflate delivered_qty.
+            if is_delivered:
+                delivered = wi.quantity_actual if wi.quantity_actual is not None else wi.quantity_planned
+                wz_delivered[pid] = wz_delivered.get(pid, Decimal('0')) + (delivered or Decimal('0'))
+            # net_qty mode: returns embedded as quantity_returned on WZ lines (always count)
             wz_returned[pid] = wz_returned.get(pid, Decimal('0')) + (wi.quantity_returned or Decimal('0'))
-        # fv_kor mode: returns on separate ZW documents
+        # fv_kor mode: returns on separate ZW documents (always count regardless of WZ status)
         for zw in getattr(wz, 'zw_docs', []):
             for zi in getattr(zw, 'wz_items', []):
                 pid = str(zi.product_id) if zi.product_id else None

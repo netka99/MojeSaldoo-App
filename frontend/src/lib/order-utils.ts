@@ -2,6 +2,7 @@ import type { Order, OrderStatus } from '@/types';
 
 const pln = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
 const plDate = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium' });
+const plDateShort = new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short' });
 const plDateLong = new Intl.DateTimeFormat('pl-PL', {
   weekday: 'long',
   day: 'numeric',
@@ -35,6 +36,13 @@ export function formatDeliveryDate(iso: string): string {
   const d = parseDateInput(iso);
   if (!d) return '—';
   return plDate.format(d);
+}
+
+/** "17 lis" — day + abbreviated month, no year. */
+export function formatDeliveryDateShort(iso: string): string {
+  const d = parseDateInput(iso);
+  if (!d) return '—';
+  return plDateShort.format(d);
 }
 
 export function formatDeliveryDateLong(iso: string): string {

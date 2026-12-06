@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { ORDER_STATUS_LABELS_PL } from '@/constants/orderStatusPl';
@@ -75,6 +76,8 @@ export function OrderShopSheet({ customer, order, date, isOpen, onClose }: Order
   const navigate = useNavigate();
   const confirmM = useConfirmOrderMutation();
   const generateWzM = useGenerateDeliveryForOrderMutation();
+  const [showWzConfirm, setShowWzConfirm] = useState(false);
+  const [wzCreated, setWzCreated] = useState<{ number: string; id: string } | null>(null);
 
   const items: OrderItem[] = order?.items ?? [];
   const isDraft = order?.status === 'draft';
@@ -237,14 +240,7 @@ export function OrderShopSheet({ customer, order, date, isOpen, onClose }: Order
                       <button
                         type="button"
                         disabled={generateWzM.isPending}
-                        onClick={() =>
-                          generateWzM.mutate({ orderId: order.id }, {
-                            onSuccess: () => {
-                              onClose();
-                              navigate('/delivery');
-                            },
-                          })
-                        }
+                        onClick={() => setShowWzConfirm(true)}
                         className="flex-1 rounded-xl bg-primary py-3 text-[15px] font-semibold text-primary-foreground transition-opacity disabled:opacity-60"
                       >
                         {generateWzM.isPending ? 'Generuję…' : 'Generuj WZ'}
@@ -257,6 +253,120 @@ export function OrderShopSheet({ customer, order, date, isOpen, onClose }: Order
           </motion.div>
         </>
       ) : null}
+
+      {/* WZ — confirm dialog */}
+      {showWzConfirm && order && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="fixed inset-0 z-[200] bg-foreground/30 backdrop-blur-sm"
+            onClick={() => setShowWzConfirm(false)}
+            aria-hidden
+          />
+          <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="wz-confirm-title"
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+            className="fixed left-1/2 top-1/2 z-[210] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl bg-card shadow-[0_8px_32px_rgba(0,0,0,0.18)]"
+          >
+            <div className="px-5 pb-2 pt-5">
+              <h2 id="wz-confirm-title" className="text-[17px] font-semibold text-foreground">
+                Generuj WZ?
+              </h2>
+              <p className="mt-1.5 text-[14px] leading-snug text-muted-foreground">
+                Zostanie wygenerowany dokument WZ dla zamówienia{' '}
+                <span className="font-medium text-foreground">{order.order_number}</span>
+                {items.length > 0 && (
+                  <> ({items.length === 1 ? '1 pozycja' : items.length <= 4 ? `${items.length} pozycje` : `${items.length} pozycji`})</>
+                )}
+                .
+              </p>
+            </div>
+            <div className="flex flex-col gap-1 p-3">
+              <button
+                type="button"
+                disabled={generateWzM.isPending}
+                onClick={() =>
+                  generateWzM.mutate({ orderId: order.id }, {
+                    onSuccess: (doc) => {
+                      setShowWzConfirm(false);
+                      setWzCreated({ number: doc.document_number ?? 'WZ', id: doc.id });
+                    },
+                  })
+                }
+                className="w-full rounded-xl bg-primary py-3 text-[15px] font-semibold text-primary-foreground disabled:opacity-60"
+              >
+                {generateWzM.isPending ? 'Generowanie…' : 'Tak, generuj WZ'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowWzConfirm(false)}
+                disabled={generateWzM.isPending}
+                className="w-full rounded-xl py-3 text-[15px] font-semibold text-primary"
+              >
+                Anuluj
+              </button>
+            </div>
+          </motion.div>
+        </>
+      )}
+
+      {/* WZ — success dialog */}
+      {wzCreated && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="fixed inset-0 z-[200] bg-foreground/30 backdrop-blur-sm"
+            aria-hidden
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wz-success-title"
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+            className="fixed left-1/2 top-1/2 z-[210] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl bg-card shadow-[0_8px_32px_rgba(0,0,0,0.18)]"
+          >
+            <div className="px-5 pb-2 pt-6 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">
+                <svg className="h-6 w-6 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
+                  <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <h2 id="wz-success-title" className="text-[17px] font-semibold text-foreground">
+                WZ wygenerowany
+              </h2>
+              <p className="mt-1 text-[14px] text-muted-foreground">
+                Dokument{' '}
+                <span className="font-semibold text-foreground">{wzCreated.number}</span>
+                {' '}został pomyślnie utworzony.
+              </p>
+            </div>
+            <div className="flex flex-col gap-1 p-3 pt-4">
+              <button
+                type="button"
+                onClick={() => navigate(`/delivery/${wzCreated.id}`)}
+                className="w-full rounded-xl bg-primary py-3 text-[15px] font-semibold text-primary-foreground"
+              >
+                Otwórz {wzCreated.number}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setWzCreated(null); onClose(); }}
+                className="w-full rounded-xl py-3 text-[15px] font-semibold text-primary"
+              >
+                Wróć do zamówień
+              </button>
+            </div>
+          </motion.div>
+        </>
+      )}
     </AnimatePresence>
   );
 }

@@ -1,7 +1,7 @@
 import { type KeyboardEvent } from 'react';
 import { ORDER_STATUS_LABELS_PL } from '@/constants/orderStatusPl';
 import {
-  formatDeliveryDate,
+  formatDeliveryDateShort,
   formatMoneyGross,
   formatOrderLineQuantityWithUnit,
   orderStatusBadgeClassName,
@@ -178,7 +178,7 @@ export function OrderShopCard({
           </span>
           <p className="mt-2 text-sm text-muted-foreground">
             {num !== '—' ? `${num} · ` : null}
-            Dostawa {formatDeliveryDate(order.delivery_date)}
+            Dostawa {formatDeliveryDateShort(order.delivery_date)}
           </p>
           <div className="mt-3 flex items-center gap-4">
             <div>
@@ -289,7 +289,44 @@ export function OrderShopCard({
 
       {items.length > 0 ? <div className="my-4 h-px w-full bg-muted/35" aria-hidden /> : null}
 
-      <div className={cn('flex items-baseline justify-between gap-3', items.length === 0 && 'mt-4')}>
+      {/* meta row: order number · production date · delivery date · WZ */}
+      <div className={cn('flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground', items.length === 0 && 'mt-3')}>
+        {order.order_number ? (
+          <span className="font-medium text-foreground">{order.order_number}</span>
+        ) : null}
+        {order.production_date ? (
+          <>
+            {order.order_number ? <span aria-hidden>·</span> : null}
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Wyprod.</span>
+          </>
+        ) : null}
+        {order.delivery_date ? (
+          <>
+            <span aria-hidden>·</span>
+            <span>dost. {formatDeliveryDateShort(order.delivery_date)}</span>
+          </>
+        ) : null}
+        {order.wz_numbers && order.wz_numbers.length > 0 ? (
+          <>
+            {(order.order_number || order.delivery_date) ? <span aria-hidden>·</span> : null}
+            {order.wz_numbers.map((wz) => (
+              <span
+                key={wz.id}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800"
+              >
+                {wz.number}
+                {wz.corrections && wz.corrections.length > 0 ? (
+                  <svg className="h-3 w-3 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-label="korekta">
+                    <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ) : null}
+              </span>
+            ))}
+          </>
+        ) : null}
+      </div>
+
+      <div className="mt-3 flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium text-muted-foreground">Razem:</span>
         <span className="text-lg font-semibold tabular-nums text-foreground">{formatMoneyGross(order.total_gross)}</span>
       </div>

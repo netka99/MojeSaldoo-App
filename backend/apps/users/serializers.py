@@ -259,6 +259,10 @@ class CompanyWorkflowSettingsSerializer(UUIDModelSerializer):
             "production_complete_immediately_changed_at",
             "order_dates_enabled",
             "order_dates_enabled_changed_at",
+            "wz_print_copies",
+            "wz_print_duplicate",
+            "wz_print_show_prices",
+            "wz_print_show_returns",
         ]
         read_only_fields = [
             "orders_required_changed_at",

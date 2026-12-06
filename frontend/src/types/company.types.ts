@@ -165,6 +165,10 @@ export interface CompanyWorkflowSettings {
   production_complete_immediately_changed_at: string | null;
   order_dates_enabled: boolean;
   order_dates_enabled_changed_at: string | null;
+  wz_print_copies: 1 | 2 | 3;
+  wz_print_duplicate: boolean;
+  wz_print_show_prices: boolean;
+  wz_print_show_returns: boolean;
 }
 
 export interface CompanyWrite {

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { AnchoredMenu } from '@/components/ui/AnchoredMenu';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import type { Customer } from '@/types';
@@ -128,6 +129,8 @@ export function CustomerList({
   onRowClick,
 }: CustomerListProps) {
   const [pill, setPill] = useState<CustomerFilterPill>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
 
   const filteredByPill = useMemo(() => {
     return customers.filter((c) => {
@@ -157,8 +160,6 @@ export function CustomerList({
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
 
-  const activeOnPage = useMemo(() => customers.filter((c) => c.is_active).length, [customers]);
-
   const pills: { key: CustomerFilterPill; label: string }[] = [
     { key: 'all', label: 'Wszyscy' },
     { key: 'company', label: 'Firmy' },
@@ -172,19 +173,6 @@ export function CustomerList({
 
   return (
     <div className="space-y-4">
-      <div className="hidden shadow-soft rounded-2xl bg-surface-card p-4 sm:block">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          Podsumowanie
-        </p>
-        <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-2xl font-semibold tabular-nums text-foreground">{totalCount}</p>
-          {isFetching && <span className="text-xs text-muted-foreground">Aktualizacja…</span>}
-        </div>
-        <p className="mt-0.5 text-[13px] text-on-surface-variant">
-          Łącznie w rejestrze{customers.length > 0 ? ` · aktywnych na stronie: ${activeOnPage}` : ''}
-        </p>
-      </div>
-
       {isError && (
         <div
           className="shadow-soft flex flex-col gap-3 rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -197,35 +185,110 @@ export function CustomerList({
         </div>
       )}
 
-      <div className="relative">
-        <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(e) => onSearchInputChange(e.target.value)}
-          placeholder="Szukaj po nazwie, NIP lub mieście"
-          aria-label="Szukaj kontrahentów po nazwie, NIP lub mieście"
-          className="shadow-soft h-11 w-full rounded-xl border-0 bg-surface-card pl-11 pr-4 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/25"
-        />
-      </div>
+      <section className="rounded-2xl border border-slate-200 bg-white md:rounded-3xl">
+        <div className="p-4 md:p-5">
+          <div className="hidden flex-wrap items-center gap-2 md:flex">
+            {pills.map((p) => {
+              const count = customers.filter((c) => {
+                if (p.key === 'active') return c.is_active;
+                if (p.key === 'company') return isCompanyCustomer(c);
+                if (p.key === 'individual') return !isCompanyCustomer(c);
+                return true;
+              }).length;
+              const active = pill === p.key;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setPill(p.key)}
+                  className={cn(
+                    'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+                    active
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-slate-200 bg-white text-slate-700',
+                  )}
+                >
+                  {p.label}
+                  <span className={cn('rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums', active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600')}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-      <div className="-mx-1 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-        {pills.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => setPill(p.key)}
-            className={cn(
-              'shrink-0 rounded-full px-4 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
-              pill === p.key
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-surface-card text-foreground shadow-soft',
-            )}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+          <div className="relative md:hidden">
+            <label htmlFor="customers-filter" className="mb-1.5 block text-sm font-medium text-slate-800">Pokaż</label>
+            <button
+              id="customers-filter"
+              ref={filterButtonRef}
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((open) => !open)}
+              className="select-pill flex w-full items-center justify-between text-left"
+            >
+              <span className="flex items-center gap-1.5">
+                <span>{pills.find((p) => p.key === pill)?.label}</span>
+                <span className="font-semibold tabular-nums text-primary">
+                  {customers.filter((c) => {
+                    if (pill === 'active') return c.is_active;
+                    if (pill === 'company') return isCompanyCustomer(c);
+                    if (pill === 'individual') return !isCompanyCustomer(c);
+                    return true;
+                  }).length}
+                </span>
+              </span>
+              <svg className={cn('h-4 w-4 text-slate-500 transition-transform', filterOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <AnchoredMenu open={filterOpen} anchorRef={filterButtonRef} label="Pokaż">
+              {pills.map((p) => {
+                const count = customers.filter((c) => {
+                  if (p.key === 'active') return c.is_active;
+                  if (p.key === 'company') return isCompanyCustomer(c);
+                  if (p.key === 'individual') return !isCompanyCustomer(c);
+                  return true;
+                }).length;
+                const active = pill === p.key;
+                return (
+                  <li key={p.key} role="option" aria-selected={active}>
+                    <button
+                      type="button"
+                      onClick={() => { setPill(p.key); setFilterOpen(false); }}
+                      className={cn(
+                        'flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-slate-900',
+                        active ? 'bg-primary/10 font-medium' : 'hover:bg-slate-50',
+                      )}
+                    >
+                      <span>{p.label}</span>
+                      <span className="font-semibold tabular-nums text-primary">{count}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </AnchoredMenu>
+          </div>
+
+          <div className="mt-4 border-t border-slate-200 pt-3">
+            <div className="flex items-center gap-2">
+              <p className="hidden whitespace-nowrap text-sm font-medium text-slate-800 md:block">Szukaj</p>
+              <div className="relative min-w-0 flex-1">
+                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(e) => onSearchInputChange(e.target.value)}
+                  placeholder="Szukaj po nazwie, NIP lub mieście"
+                  aria-label="Szukaj kontrahentów po nazwie, NIP lub mieście"
+                  className="field-ios w-full pl-9"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {showEmptyFromApi && (
         <p className="py-12 text-center text-sm text-muted-foreground">Brak kontrahentów.</p>

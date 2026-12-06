@@ -44,9 +44,9 @@ function StockDocumentsPageContent() {
 
   // Default: redirect to first available section
   if (!section) {
-    if (purchasingEnabled && canPurchasing) return <Navigate to="/documents/pz" replace />;
     if (deliveryEnabled && canDelivery) return <Navigate to="/documents/wz" replace />;
     if (warehousesEnabled && canRW) return <Navigate to="/documents/rw" replace />;
+    if (purchasingEnabled && canPurchasing) return <Navigate to="/documents/pz" replace />;
     if (productionEnabled && canProduction) return <Navigate to="/documents/zp" replace />;
     return <div className="p-4 text-sm text-slate-400">Brak dostępnych modułów dokumentów.</div>;
   }

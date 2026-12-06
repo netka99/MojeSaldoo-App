@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { AnchoredMenu } from '@/components/ui/AnchoredMenu';
 import {
   INVOICE_KSEF_STATUS_LABELS_PL,
   invoiceKsefStatusFilterOptions,
@@ -44,11 +43,35 @@ function queryErrorMessage(err: unknown): string {
   return 'Nie udało się załadować faktur';
 }
 
-const selectClassName = cn(
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm',
-  'ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-  'disabled:cursor-not-allowed disabled:opacity-50',
-);
+const dateFieldClass =
+  'cursor-pointer rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-normal text-slate-900 shadow-none [color-scheme:light] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30';
+
+const filterSelectClass =
+  'cursor-pointer appearance-none rounded-2xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-sm font-normal text-slate-900 shadow-none focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50';
+
+function invoiceCountPhrase(count: number): string {
+  if (count === 1) return '1 faktura';
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} faktury`;
+  return `${count} faktur`;
+}
+
+function PlusIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M11 19a8 8 0 100-16 8 8 0 000 16zm10 2l-4-4" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export function invoiceStatusBadgeClassName(status: InvoiceStatus): string {
   switch (status) {
@@ -122,6 +145,11 @@ function InvoicesPageContent() {
 
   const [customerSearchInput, setCustomerSearchInput] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
+  const [pickedCustomerLabel, setPickedCustomerLabel] = useState('');
+  const [customerOpen, setCustomerOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const statusButtonRef = useRef<HTMLButtonElement>(null);
+  const customerInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const handle = window.setTimeout(() => {
       setCustomerSearch(customerSearchInput.trim());
@@ -142,57 +170,181 @@ function InvoicesPageContent() {
   const hasNext = page < totalPages;
 
   const resetPage = () => setPage(1);
+  const statusChoices: { value: '' | InvoiceStatus; label: string }[] = [
+    { value: '', label: 'Wszystkie' },
+    ...invoiceStatusFilterOptions,
+  ];
+  const selectedStatusLabel = statusChoices.find((choice) => choice.value === status)?.label ?? 'Wszystkie';
 
   return (
-    <div className="space-y-4 p-6">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-[1.5rem] font-semibold tracking-tight text-foreground">Faktury</h1>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-4 lg:max-w-6xl">
+      <div className="flex items-center justify-end">
         <Link
           to="/invoices/new"
-          className="inline-flex h-10 shrink-0 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="inline-flex items-center gap-1.5 px-1 py-1 text-sm font-medium text-primary hover:underline"
         >
-          Nowa faktura z zamówienia
+          <PlusIcon />
+          Nowa faktura
         </Link>
       </div>
 
-      <Card className="mx-auto w-full max-w-6xl shadow-sm">
-        <CardHeader className="flex flex-col gap-4 pb-6">
-          <div>
-            <CardTitle className="text-xl sm:text-[1.5rem]">Lista faktur</CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {isFetching ? 'Ładowanie…' : `Znaleziono: ${count}`}
-            </p>
+      <header>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">Faktury</h1>
+        <p className="mt-1 text-xs text-slate-500">
+          {isFetching && count === 0 ? 'Ładowanie…' : invoiceCountPhrase(count)}
+        </p>
+      </header>
+
+      <section className={cn('relative rounded-2xl border border-slate-200 bg-white md:rounded-3xl', statusOpen && 'z-30')}>
+        <div className="p-4 md:p-5">
+          <div className="hidden flex-wrap items-center gap-2 md:flex">
+            {statusChoices.map((choice) => {
+              const active = status === choice.value;
+              return (
+                <button
+                  key={choice.value || 'all'}
+                  type="button"
+                  onClick={() => {
+                    setStatus(choice.value);
+                    resetPage();
+                  }}
+                  className={cn(
+                    'shrink-0 whitespace-nowrap rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+                    active
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-slate-200 bg-white text-slate-700',
+                  )}
+                >
+                  {choice.label}
+                </button>
+              );
+            })}
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-2">
-              <label htmlFor="invoice-status-filter" className="text-sm font-medium leading-none">
-                Status
-              </label>
-              <select
-                id="invoice-status-filter"
-                className={selectClassName}
-                value={status}
-                onChange={(e) => {
-                  setStatus((e.target.value as InvoiceStatus | '') || '');
-                  resetPage();
-                }}
-                aria-label="Filtruj po statusie faktury"
-              >
-                <option value="">Wszystkie</option>
-                {invoiceStatusFilterOptions.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+
+          <div className="md:hidden">
+            <label htmlFor="invoice-status-filter" className="mb-1.5 block text-sm font-medium text-slate-800">
+              Pokaż
+            </label>
+            <button
+              id="invoice-status-filter"
+              ref={statusButtonRef}
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={statusOpen}
+              aria-label="Filtruj po statusie faktury"
+              onClick={() => setStatusOpen((open) => !open)}
+              className="select-pill flex w-full items-center justify-between text-left"
+            >
+              <span>{selectedStatusLabel}</span>
+              <svg className={cn('h-4 w-4 text-slate-500 transition-transform', statusOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <AnchoredMenu open={statusOpen} anchorRef={statusButtonRef} label="Pokaż">
+              {statusChoices.map((choice) => {
+                const active = status === choice.value;
+                return (
+                  <li key={choice.value || 'all'} role="option" aria-selected={active}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatus(choice.value);
+                        setStatusOpen(false);
+                        resetPage();
+                      }}
+                      className={cn(
+                        'flex w-full items-center px-3 py-2.5 text-left text-sm text-slate-900',
+                        active ? 'bg-primary/10 font-medium' : 'hover:bg-slate-50',
+                      )}
+                    >
+                      {choice.label}
+                    </button>
+                  </li>
+                );
+              })}
+            </AnchoredMenu>
+          </div>
+
+          <div className="mt-4 border-t border-slate-200 pt-3">
+            <div className="flex items-center gap-2">
+              <p className="hidden whitespace-nowrap text-sm font-medium text-slate-800 md:block">Szukaj</p>
+              <div className="relative min-w-0 flex-1">
+                <SearchIcon />
+                <input
+                  id="invoice-customer-search"
+                  ref={customerInputRef}
+                  type="search"
+                  value={customerId ? pickedCustomerLabel : customerSearchInput}
+                  onChange={(e) => {
+                    setCustomerId('');
+                    setPickedCustomerLabel('');
+                    setCustomerSearchInput(e.target.value);
+                    setCustomerOpen(true);
+                    resetPage();
+                  }}
+                  onFocus={() => setCustomerOpen(true)}
+                  onBlur={() => window.setTimeout(() => setCustomerOpen(false), 150)}
+                  placeholder="Nazwa lub NIP…"
+                  autoComplete="off"
+                  aria-label="Szukaj klienta"
+                  aria-expanded={customerOpen}
+                  aria-haspopup="listbox"
+                  className="field-ios w-full pl-9 pr-9"
+                />
+                {customerId && (
+                  <button
+                    type="button"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-sm text-slate-500 hover:text-slate-800"
+                    aria-label="Wszyscy klienci"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setCustomerId('');
+                      setPickedCustomerLabel('');
+                      setCustomerSearchInput('');
+                      setCustomerOpen(false);
+                      resetPage();
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+                <AnchoredMenu open={customerOpen && customerOptions.length > 0} anchorRef={customerInputRef} label="Klient">
+                  {customerOptions.map((c) => {
+                    const label = c.company_name || c.name;
+                    return (
+                      <li key={c.id} role="option" aria-selected={customerId === c.id}>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setCustomerId(c.id);
+                            setPickedCustomerLabel(c.nip ? `${label} · NIP ${c.nip}` : label);
+                            setCustomerSearchInput('');
+                            setCustomerOpen(false);
+                            resetPage();
+                          }}
+                          className="flex w-full items-center px-3 py-2.5 text-left text-sm text-slate-900 hover:bg-slate-50"
+                        >
+                          {label}
+                          {c.nip ? <span className="ml-2 text-xs text-slate-500">NIP {c.nip}</span> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </AnchoredMenu>
+              </div>
             </div>
-            <div className="space-y-2">
-              <label htmlFor="invoice-ksef-filter" className="text-sm font-medium leading-none">
-                Status KSeF
-              </label>
+            {customersLoading && customerOpen && (
+              <p className="mt-1 text-xs text-slate-500">Szukam klientów…</p>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-col gap-3 border-t border-slate-200 pt-3 lg:flex-row lg:flex-wrap lg:items-center">
+            <label className="flex items-center gap-2">
+              <span className="whitespace-nowrap text-sm font-medium text-slate-800">KSeF</span>
               <select
                 id="invoice-ksef-filter"
-                className={selectClassName}
+                className={cn(filterSelectClass, 'w-full lg:w-44')}
                 value={ksefStatus}
                 onChange={(e) => {
                   setKsefStatus((e.target.value as InvoiceKsefStatus | '') || '');
@@ -207,67 +359,42 @@ function InvoicesPageContent() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="space-y-2 lg:col-span-1">
-              <Input
-                label="Szukaj klienta (lista)"
-                placeholder="Nazwa lub NIP…"
-                value={customerSearchInput}
-                onChange={(e) => setCustomerSearchInput(e.target.value)}
-                id="invoice-customer-search"
-                autoComplete="off"
-              />
-              <label htmlFor="invoice-customer-filter" className="sr-only">
-                Klient
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                <span className="text-xs font-medium text-slate-500">Od</span>
+                <input
+                  id="invoice-issue-from"
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => {
+                    setDateFrom(e.target.value);
+                    resetPage();
+                  }}
+                  className={cn(dateFieldClass, 'w-40')}
+                  aria-label="Data wystawienia od"
+                />
               </label>
-              <select
-                id="invoice-customer-filter"
-                className={cn(selectClassName, 'mt-2')}
-                value={customerId}
-                onChange={(e) => {
-                  setCustomerId(e.target.value);
-                  resetPage();
-                }}
-                disabled={customersLoading}
-                aria-busy={customersLoading}
-                aria-label="Filtruj po kliencie"
-              >
-                <option value="">Wszyscy klienci</option>
-                {customerOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company_name || c.name}
-                    {c.nip ? ` · NIP ${c.nip}` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-3">
-              <Input
-                label="Data wystawienia od"
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  resetPage();
-                }}
-                id="invoice-issue-from"
-                aria-label="Data wystawienia od"
-              />
-              <Input
-                label="Data wystawienia do"
-                type="date"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  resetPage();
-                }}
-                id="invoice-issue-to"
-                aria-label="Data wystawienia do"
-              />
+              <label className="flex items-center gap-1.5">
+                <span className="text-xs font-medium text-slate-500">Do</span>
+                <input
+                  id="invoice-issue-to"
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => {
+                    setDateTo(e.target.value);
+                    resetPage();
+                  }}
+                  className={cn(dateFieldClass, 'w-40')}
+                  aria-label="Data wystawienia do"
+                />
+              </label>
             </div>
           </div>
-        </CardHeader>
-        <CardContent className="pt-6">
+        </div>
+      </section>
+
+      <div>
           {isError && (
             <div
               className="mb-4 flex flex-col gap-3 rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -492,8 +619,7 @@ function InvoicesPageContent() {
               </div>
             </nav>
           )}
-        </CardContent>
-      </Card>
+      </div>
       <MarkPaidDialog
         open={markPaidId !== null}
         defaultDate={new Date().toISOString().slice(0, 10)}

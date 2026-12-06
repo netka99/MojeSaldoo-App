@@ -575,7 +575,7 @@ function MobileDrawer({ open, onClose }: { open: boolean; onClose: () => void })
               {(purchasingEnabled || ksefEnabled) && (
                 <NavGroup title="Zakupy">
                   {purchasingEnabled && <AppNavItemLink to="/suppliers" icon={<NavGlyph name="building" />}>Dostawcy</AppNavItemLink>}
-                  {purchasingEnabled && <AppNavItemLink to="/delivery/new-pz" icon={<NavGlyph name="inbox" />}>Nowe PZ</AppNavItemLink>}
+                  {purchasingEnabled && <AppNavItemLink to="/documents/pz" icon={<NavGlyph name="inbox" />}>Przyjęcia (PZ)</AppNavItemLink>}
                   {ksefEnabled && <AppNavItemLink to="/ksef/inbox" icon={<NavGlyph name="files" />}>Odebrane faktury</AppNavItemLink>}
                   {ksefEnabled && <AppNavItemLink to="/purchase-documents" icon={<NavGlyph name="files" />}>Dokumenty zakupowe</AppNavItemLink>}
                   {ksefEnabled && <AppNavItemLink to="/ksef/scan-paper" icon={<NavGlyph name="scan" />}>Skanuj fakturę papierową</AppNavItemLink>}

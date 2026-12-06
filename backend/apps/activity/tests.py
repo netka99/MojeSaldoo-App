@@ -240,7 +240,7 @@ class AuditLogInvoiceSignalsTests(TestCase):
         entry = AuditLog.objects.filter(company=self.company, action="invoice.created").first()
         self.assertIsNotNone(entry)
         self.assertEqual(entry.object_type, "Invoice")
-        self.assertEqual(entry.object_id, str(inv.pk))
+        self.assertEqual(entry.object_id, str(inv.uuid))
         self.assertIsNone(entry.before)
         self.assertIsNotNone(entry.after)
 
@@ -268,12 +268,12 @@ class AuditLogInvoiceSignalsTests(TestCase):
 
     def test_invoice_deleted_logs_audit(self):
         inv = self._make_invoice()
-        inv_pk = str(inv.pk)
+        inv_uuid = str(inv.uuid)
         inv.delete()
 
         entry = AuditLog.objects.filter(action="invoice.deleted").first()
         self.assertIsNotNone(entry)
-        self.assertEqual(entry.object_id, inv_pk)
+        self.assertEqual(entry.object_id, inv_uuid)
         self.assertIsNotNone(entry.before)
         self.assertIsNone(entry.after)
 
@@ -357,7 +357,7 @@ class AuditLogStockSignalsTests(TestCase):
         self.assertEqual(entry.object_type, "StockMovement")
         self.assertEqual(entry.object_id, str(movement.pk))
         self.assertEqual(entry.after["quantity"], "10.00")
-        self.assertEqual(entry.after["movement_type"], StockMovement.MovementType.ADJUSTMENT)
+        self.assertEqual(entry.after["movement_type"], "Korekta ręczna")
 
     def test_stock_movement_update_does_not_log_again(self):
         from apps.products.models import StockMovement

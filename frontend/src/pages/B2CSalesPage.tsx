@@ -4,6 +4,7 @@ import { format, addMonths, subMonths, parseISO } from 'date-fns';
 import { pl } from 'date-fns/locale';
 
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/utils';
 import {
   useB2CRevenueQuery,
   useCreateB2CRevenueMutation,
@@ -36,6 +37,24 @@ const VAT_RATE_OPTIONS = [
   { value: '5', label: '5%' },
   { value: '0', label: '0% / zw.' },
 ];
+
+function fieldStateCls(value: string | undefined) {
+  return value?.trim()
+    ? 'border-solid border-[#D4D2EE] bg-white text-slate-900'
+    : 'border-dashed border-[#D4D2EE] bg-white text-slate-900 placeholder:text-slate-500';
+}
+
+const labelClass = 'mb-1.5 block text-sm font-medium text-slate-800';
+
+function choiceBtnClass(active: boolean) {
+  return cn(
+    'flex-1 whitespace-nowrap rounded-2xl px-1.5 py-2 text-sm font-medium transition-colors',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+    active
+      ? 'bg-primary text-white'
+      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Manual form (kwota z kasy)
@@ -76,71 +95,67 @@ function ManualForm() {
   };
 
   return (
-    <div className="rounded-xl border border-border bg-background p-4 space-y-4">
-      <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Nowy wpis</p>
+    <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-sm font-semibold text-slate-900">Nowy wpis</p>
 
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-muted-foreground">Data</label>
+        <label className="block">
+          <span className={labelClass}>Data</span>
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className={cn('date-pill w-full [color-scheme:light]', fieldStateCls(date))}
           />
-        </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-muted-foreground">Kwota brutto (zł)</label>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Kwota brutto (zł)</span>
           <input
             type="text"
             inputMode="decimal"
             placeholder="0,00"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className={cn('field-ios w-full', fieldStateCls(amount))}
           />
-        </div>
+        </label>
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium text-muted-foreground">Stawka VAT w kwocie</label>
+        <p className={labelClass}>Stawka VAT w kwocie</p>
         <div className="flex gap-2">
           {VAT_RATE_OPTIONS.map(({ value, label }) => (
             <button
               key={value}
               type="button"
               onClick={() => setVatRate(value)}
-              className={`flex-1 rounded-xl py-2 text-sm font-medium transition-colors ${
-                vatRate === value
-                  ? 'bg-primary text-white'
-                  : 'bg-muted text-muted-foreground hover:bg-accent'
-              }`}
+              className={choiceBtnClass(vatRate === value)}
             >
               {label}
             </button>
           ))}
         </div>
-        <label className="mt-2 flex cursor-pointer items-center gap-2">
+        <label className="mt-3 flex cursor-pointer items-center gap-2">
           <input
             type="checkbox"
             checked={vatIncluded}
             onChange={(e) => setVatIncluded(e.target.checked)}
-            className="h-4 w-4 rounded"
+            className="h-4 w-4 rounded border-slate-300 text-primary"
           />
-          <span className="text-sm text-muted-foreground">Kwota zawiera VAT (brutto z kasy)</span>
+          <span className="text-sm text-slate-800">Kwota zawiera VAT (brutto z kasy)</span>
         </label>
       </div>
 
-      <div>
-        <label className="mb-1 block text-sm font-medium text-muted-foreground">Notatka (opcjonalnie)</label>
+      <label className="block">
+        <span className={labelClass}>Notatka (opcjonalnie)</span>
         <input
           type="text"
           placeholder="np. targ sobotni, sklep Lipowa"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          className={cn('field-ios w-full', fieldStateCls(notes))}
         />
-      </div>
+      </label>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -275,35 +290,34 @@ function ProductsForm() {
   };
 
   return (
-    <div className="rounded-xl border border-border bg-background">
-      {/* Header fields */}
-      <div className="p-4 space-y-3">
+    <div className="rounded-2xl border border-slate-200 bg-white">
+      <div className="space-y-3 p-4">
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-muted-foreground">Data</label>
+          <label className="block">
+            <span className={labelClass}>Data</span>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className={cn('date-pill w-full [color-scheme:light]', fieldStateCls(date))}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-muted-foreground">Notatka</label>
+          </label>
+          <label className="block">
+            <span className={labelClass}>Notatka</span>
             <input
               type="text"
               placeholder="np. targ sobotni"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className={cn('field-ios w-full', fieldStateCls(notes))}
             />
-          </div>
+          </label>
         </div>
 
-        {/* Product search — shows full list on focus */}
         <div className="relative">
-          <label className="mb-1 block text-sm font-medium text-muted-foreground">Dodaj produkt</label>
+          <label className={labelClass} htmlFor="b2c-product-search">Dodaj produkt</label>
           <input
+            id="b2c-product-search"
             ref={searchRef}
             type="text"
             placeholder="Kliknij aby wybrać produkt…"
@@ -311,12 +325,12 @@ function ProductsForm() {
             onChange={(e) => setSearch(e.target.value)}
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className={cn('field-ios w-full', fieldStateCls(search))}
           />
           {showDropdown && (
             <div
               ref={dropdownRef}
-              className="absolute z-20 mt-1 w-full rounded-xl border border-border bg-background shadow-xl max-h-64 overflow-y-auto"
+              className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-apple-md"
             >
               {filtered.map((p) => (
                 <button
@@ -356,7 +370,7 @@ function ProductsForm() {
                   step="1"
                   value={qty}
                   onChange={(e) => updateQty(product.id, e.target.value)}
-                  className="w-16 rounded-lg border border-input bg-background px-2 py-1.5 text-center text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  className={cn('field-ios-sm w-16 text-center', fieldStateCls(qty))}
                 />
                 <span className="w-20 text-right text-sm font-semibold shrink-0">
                   {pln.format(lineTotal)}
@@ -381,7 +395,7 @@ function ProductsForm() {
       )}
 
       {/* Sticky footer — summary + save */}
-      <div className="border-t border-border bg-muted/30 rounded-b-xl p-4 space-y-3">
+      <div className="space-y-3 rounded-b-2xl border-t border-slate-200 bg-slate-50 p-4">
         {lines.length > 0 && (
           <div className="space-y-1">
             <div className="flex justify-between text-sm">
@@ -552,36 +566,40 @@ export function B2CSalesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-4">
+      <header className="flex items-center gap-3">
         <Link
           to="/cash-flow"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-accent"
-          aria-label="Wróć"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          aria-label="Wstecz"
         >
-          ←
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </Link>
-        <div>
-          <h1 className="text-xl font-bold leading-tight">Sprzedaż gotówkowa</h1>
-          <p className="text-xs text-muted-foreground">Sprzedaż B2C / gotówkowa / kasowa</p>
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Sprzedaż gotówkowa</h1>
+          <p className="mt-1 text-xs text-slate-500">Sprzedaż B2C, gotówkowa i kasowa</p>
         </div>
-      </div>
+      </header>
 
-      {/* Mode toggle */}
-      <div className="flex gap-1 rounded-xl bg-muted p-1">
+      <div className="flex w-full gap-1 rounded-2xl border border-slate-200 bg-white p-1.5">
         <button
+          type="button"
+          aria-pressed={mode === 'manual'}
           onClick={() => setMode('manual')}
-          className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors ${
-            mode === 'manual' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
+            mode === 'manual' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
           Kwota z kasy
         </button>
         <button
+          type="button"
+          aria-pressed={mode === 'products'}
           onClick={() => setMode('products')}
-          className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors ${
-            mode === 'products' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
+            mode === 'products' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
           Lista produktów
@@ -592,15 +610,27 @@ export function B2CSalesPage() {
       {mode === 'manual' ? <ManualForm /> : <ProductsForm />}
 
       {/* Month nav + list */}
-      <div className="rounded-xl border border-border bg-background">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <button onClick={() => goMonth(-1)} className="text-muted-foreground hover:text-foreground px-1 text-lg">
-            ‹
-          </button>
-          <span className="text-sm font-semibold capitalize">{monthLabel}</span>
-          <button onClick={() => goMonth(1)} className="text-muted-foreground hover:text-foreground px-1 text-lg">
-            ›
-          </button>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white md:rounded-3xl">
+        <div className="flex justify-center border-b border-slate-200 px-4 py-3">
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => goMonth(-1)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg text-slate-700 hover:bg-slate-200"
+              aria-label="Poprzedni miesiąc"
+            >
+              ‹
+            </button>
+            <span className="min-w-[8.5rem] px-2 text-center text-sm font-semibold capitalize text-slate-900">{monthLabel}</span>
+            <button
+              type="button"
+              onClick={() => goMonth(1)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg text-slate-700 hover:bg-slate-200"
+              aria-label="Następny miesiąc"
+            >
+              ›
+            </button>
+          </div>
         </div>
 
         <div className="px-4">

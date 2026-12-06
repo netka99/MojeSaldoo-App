@@ -25,7 +25,7 @@ const DOC_TYPE_LABEL_PL: Record<DeliveryDocumentType, string> = {
 };
 
 function formatQty(value: string | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '';
   return String(value);
 }
 
@@ -44,19 +44,29 @@ function buildRows(items: DeliveryDocumentPreviewItem[]): WZPrintLineRow[] {
     product_name: it.product_name || '—',
     quantity_planned: formatQty(it.quantity_planned),
     quantity_actual: formatQty(it.quantity_actual),
-    quantity_returned: formatQty(it.quantity_returned),
+    quantity_returned: parseFloat(it.quantity_returned ?? '') === 0 ? '' : formatQty(it.quantity_returned),
     unit: it.unit || '—',
   }));
 }
+
+export type WzPrintSettings = {
+  wz_print_copies?: 1 | 2 | 3;
+  wz_print_duplicate?: boolean;
+  wz_print_show_prices?: boolean;
+  wz_print_show_returns?: boolean;
+};
 
 export type WZPrintViewProps = {
   preview: DeliveryDocumentPreviewPayload;
   /** Imię i nazwisko / stanowisko osoby wystawiającej (API nie zwraca imienia użytkownika). */
   issuedByName?: string;
+  printSettings?: WzPrintSettings;
 };
 
-export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
-  const { document: doc, customer, supplier, from_warehouse, to_warehouse, items, return_documents = [] } = preview;
+export function WZPrintView({ preview, issuedByName, printSettings }: WZPrintViewProps) {
+  const showPrices = printSettings?.wz_print_show_prices ?? false;
+  const showReturns = printSettings?.wz_print_show_returns ?? true;
+  const { document: doc, company, customer, supplier, from_warehouse, to_warehouse, items, return_documents = [] } = preview;
   const typeLabel = DOC_TYPE_LABEL_PL[doc.document_type] ?? doc.document_type;
   const rows = buildRows(items ?? []);
   const isMM = doc.document_type === 'MM';
@@ -69,6 +79,12 @@ export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
   const toWhText = to_warehouse
     ? `${to_warehouse.name} (${to_warehouse.code})`
     : '—';
+
+  const companyLines = company ? [
+    company.name || null,
+    company.nip ? `NIP: ${company.nip}` : null,
+    company.address || null,
+  ].filter(Boolean) as string[] : [];
 
   const customerLines = [
     customer.name ? customer.name : null,
@@ -89,65 +105,56 @@ export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
   return (
     <div className="wz-print-scope" data-testid="wz-print-root">
       <header className="wz-print-title-block">
-        <h1 className="wz-print-title">{typeLabel}</h1>
-        <ul className="wz-print-meta">
-          <li>
-            <span className="wz-print-meta-label">Numer dokumentu:</span>
-            {doc.document_number?.trim() ? doc.document_number : '—'}
-          </li>
-          <li>
-            <span className="wz-print-meta-label">Rodzaj:</span>
-            {doc.document_type}
-          </li>
-          <li>
-            <span className="wz-print-meta-label">Data wystawienia:</span>
-            {formatPlDate(doc.issue_date)}
-          </li>
-        </ul>
+        <div className="wz-print-title-row">
+          <h1 className="wz-print-title">{typeLabel}</h1>
+          <div className="wz-print-doc-box">
+            {doc.document_number?.trim() && (
+              <p className="wz-print-doc-number">{doc.document_number.trim()}</p>
+            )}
+            <p className="wz-print-doc-date">Wystawiono: {formatPlDate(doc.issue_date)}</p>
+            {doc.delivered_at && (
+              <p className="wz-print-doc-date">Data dostawy: {formatPlDate(doc.delivered_at)}</p>
+            )}
+          </div>
+        </div>
       </header>
 
       <section className="wz-print-parties" aria-label="Magazyn i odbiorca">
-        <div className="wz-print-party-box">
-          {isPZ ? (
-            <>
-              <h2 className="wz-print-party-title">Dostawca</h2>
-              {supplierLines.length === 0 ? (
-                <p className="wz-print-party-body">—</p>
-              ) : (
+        <div className="wz-print-party-col">
+          <h2 className="wz-print-party-title">{isPZ ? 'Dostawca' : 'Wystawca'}</h2>
+          <div className="wz-print-party-box">
+            {isPZ ? (
+              supplierLines.length === 0 ? <p className="wz-print-party-body">—</p> : (
                 <ul className="wz-print-party-lines">
-                  {supplierLines.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
+                  {supplierLines.map((line) => <li key={line}>{line}</li>)}
                 </ul>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className="wz-print-party-title">Z magazynu</h2>
-              <p className="wz-print-party-body">{fromWhText}</p>
-            </>
-          )}
+              )
+            ) : (
+              <>
+                {companyLines.length > 0 ? (
+                  <ul className="wz-print-party-lines">
+                    {companyLines.map((line) => <li key={line}>{line}</li>)}
+                  </ul>
+                ) : (
+                  <p className="wz-print-party-body">—</p>
+                )}
+              </>
+            )}
+          </div>
         </div>
-        <div className="wz-print-party-box">
-          {isPZ || isMM ? (
-            <>
-              <h2 className="wz-print-party-title">Do magazynu</h2>
+        <div className="wz-print-party-col">
+          <h2 className="wz-print-party-title">{isPZ || isMM ? 'Do magazynu' : 'Odbiorca'}</h2>
+          <div className="wz-print-party-box">
+            {isPZ || isMM ? (
               <p className="wz-print-party-body">{toWhText}</p>
-            </>
-          ) : (
-            <>
-              <h2 className="wz-print-party-title">Odbiorca</h2>
-              {customerLines.length === 0 ? (
-                <p className="wz-print-party-body">—</p>
-              ) : (
+            ) : (
+              customerLines.length === 0 ? <p className="wz-print-party-body">—</p> : (
                 <ul className="wz-print-party-lines">
-                  {customerLines.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
+                  {customerLines.map((line) => <li key={line}>{line}</li>)}
                 </ul>
-              )}
-            </>
-          )}
+              )
+            )}
+          </div>
         </div>
       </section>
 
@@ -185,7 +192,7 @@ export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
       ) : null}
 
       {/* Return confirmation table — WZ only, not shown for PZ */}
-      {!isPZ && <div className="wz-print-table-wrap" aria-label="Potwierdzenie zwrotów">
+      {!isPZ && showReturns && <div className="wz-print-table-wrap" aria-label="Potwierdzenie zwrotów">
         <p className="wz-print-returns-heading">
           Potwierdzenie przyjęcia zwrotów / opakowań
         </p>
@@ -208,7 +215,7 @@ export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
                     <td>{item.return_reason || '—'}</td>
                   </tr>
                 ))
-              : [1, 2, 3, 4].map((n) => (
+              : [1, 2].map((n) => (
                   <tr key={n} className="wz-print-empty-row">
                     <td className="center">{n}</td>
                     <td>&nbsp;</td>
@@ -233,7 +240,7 @@ export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
         </div>
         {!isPZ && (
           <div className="wz-print-signature">
-            <p className="wz-print-sig-label">Kierowca:</p>
+            <p className="wz-print-sig-label">Kierowca / Dostarczył:</p>
             <p className="wz-print-sig-value">{kierowca}</p>
           </div>
         )}
@@ -241,6 +248,12 @@ export function WZPrintView({ preview, issuedByName }: WZPrintViewProps) {
           <p className="wz-print-sig-label">{isPZ ? 'Przyjął:' : 'Odbiorca:'}</p>
           <p className="wz-print-sig-value">{odbiorca}</p>
         </div>
+        {!isPZ && (
+          <div className="wz-print-signature">
+            <p className="wz-print-sig-label">Data otrzymania:</p>
+            <p className="wz-print-sig-value">&nbsp;</p>
+          </div>
+        )}
       </section>
 
       <footer className="wz-print-footer">Wygenerowano przez MojeSaldoo</footer>

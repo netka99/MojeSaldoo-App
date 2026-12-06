@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { OrderDayDateNav } from '@/components/features/orders/OrderDayDateNav';
+import { AnchoredMenu } from '@/components/ui/AnchoredMenu';
 
 import { OrdersDaySummary } from '@/components/features/orders/OrdersDaySummary';
 import { Button } from '@/components/ui/Button';
@@ -10,11 +11,14 @@ import { useModuleGuard } from '@/hooks/useModuleGuard';
 import { usePermission } from '@/hooks/usePermission';
 import { formatOrderLineQuantityWithUnit } from '@/lib/order-utils';
 import { cn } from '@/lib/utils';
-import { ReportExpandIcon } from '@/lib/reportSurface';
 import { useGenerateDeliveryForOrderMutation, useDeliveryByOrdersQuery } from '@/query/use-delivery';
 import { useAllActiveCustomersQuery } from '@/query/use-customers';
 import { useOrdersByDateQuery, useOpenOrdersQuery } from '@/query/use-orders';
+import { useAuth } from '@/context/AuthContext';
+import { useWorkflowSettingsQuery } from '@/query/use-companies';
 import { authStorage } from '@/services/api';
+import { deliveryService } from '@/services/delivery.service';
+import { openMultiWZPrintWindow } from '@/lib/openMultiWZPrintWindow';
 import type { Customer, Order, OrderItem, DeliveryDocument } from '@/types';
 
 export function todayIso(): string {
@@ -37,6 +41,25 @@ const PILLS: { key: FilterPill; label: string }[] = [
   { key: 'has_wz', label: 'Z WZ' },
   { key: 'no_wz', label: 'Bez WZ' },
 ];
+
+function customerMatchesDayPill(
+  customer: Customer,
+  key: FilterPill,
+  ordersByCustomerId: Map<string, Order[]>,
+  wzByOrderId: Map<string, DeliveryDocument[]>,
+): boolean {
+  const list = ordersByCustomerId.get(customer.id) ?? [];
+  if (key === 'has_order') return list.length > 0;
+  if (key === 'no_order') return list.length === 0;
+  if (key === 'confirmed') return list.some((o) => o.status === 'confirmed');
+  if (key === 'has_wz') return list.some((o) => (wzByOrderId.get(o.id) ?? []).length > 0);
+  if (key === 'no_wz') {
+    return list.some(
+      (o) => o.status !== 'draft' && o.status !== 'cancelled' && (wzByOrderId.get(o.id) ?? []).length === 0,
+    );
+  }
+  return true;
+}
 
 const actionBtn = 'h-auto shrink-0 rounded-2xl px-4 py-2.5 text-sm font-semibold shadow-none';
 const actionBtnSecondary = cn(actionBtn, 'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50');
@@ -81,6 +104,8 @@ const COMPACT_ALL_ORDERS_HEADER = true;
 function OrdersPageContent() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
+  const { data: workflowSettings } = useWorkflowSettingsQuery(user?.current_company ?? '');
   const canOrders = usePermission('can_manage_orders');
   const [searchParams, setSearchParams] = useSearchParams();
   const date = searchParams.get('date') ?? todayIso();
@@ -93,14 +118,12 @@ function OrdersPageContent() {
   const [pill, setPill] = useState<FilterPill>('all');
   const [allSummaryOpen, setAllSummaryOpen] = useState(false);
   const [daySummaryOpen, setDaySummaryOpen] = useState(false);
+  const [dayScopeInfoOpen, setDayScopeInfoOpen] = useState(false);
+  const [dayFilterOpen, setDayFilterOpen] = useState(false);
+  const dayFilterButtonRef = useRef<HTMLButtonElement>(null);
 
-  const wzSuccessMsg = (location.state as { wzSuccess?: string } | null)?.wzSuccess ?? null;
-  useEffect(() => {
-    if (wzSuccessMsg) {
-      // Wyczyść state żeby toast nie wracał po odświeżeniu
-      window.history.replaceState({}, '');
-    }
-  }, [wzSuccessMsg]);
+  const [wzCreatedDocs, setWzCreatedDocs] = useState<{ id: string; number: string }[]>([]);
+  const [isPrintingWz, setIsPrintingWz] = useState(false);
 
   const [wzSelectionMode, setWzSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -208,30 +231,10 @@ function OrdersPageContent() {
   const wzEligibleIdSet = useMemo(() => new Set(wzEligibleOrders.map((o) => o.id)), [wzEligibleOrders]);
 
   // Merged + filtered customer list
-  const filtered = useMemo(() => {
-    let result = customers;
-    if (pill === 'has_order') result = result.filter((c) => ordersByCustomerId.has(c.id));
-    if (pill === 'no_order') result = result.filter((c) => !ordersByCustomerId.has(c.id));
-    if (pill === 'confirmed') {
-      result = result.filter((c) =>
-        (ordersByCustomerId.get(c.id) ?? []).some((o) => o.status === 'confirmed'),
-      );
-    }
-    if (pill === 'has_wz') {
-      result = result.filter((c) =>
-        (ordersByCustomerId.get(c.id) ?? []).some((o) => (wzByOrderId.get(o.id) ?? []).length > 0),
-      );
-    }
-    if (pill === 'no_wz') {
-      // Customers with at least one non-draft/non-cancelled order that has no WZ
-      result = result.filter((c) =>
-        (ordersByCustomerId.get(c.id) ?? []).some(
-          (o) => o.status !== 'draft' && o.status !== 'cancelled' && (wzByOrderId.get(o.id) ?? []).length === 0,
-        ),
-      );
-    }
-    return result;
-  }, [customers, pill, ordersByCustomerId, wzByOrderId]);
+  const filtered = useMemo(
+    () => customers.filter((c) => customerMatchesDayPill(c, pill, ordersByCustomerId, wzByOrderId)),
+    [customers, pill, ordersByCustomerId, wzByOrderId],
+  );
 
   const grouped = useMemo(() => {
     const sorted = [...filtered].sort((a, b) =>
@@ -283,14 +286,14 @@ function OrdersPageContent() {
 
     setGeneratingIds(new Set(idsToRun));
     const errors: string[] = [];
-    let successCount = 0;
+    const created: { id: string; number: string }[] = [];
 
     for (let i = 0; i < idsToRun.length; i += 1) {
       const id = idsToRun[i]!;
       setWzProgress({ current: i + 1, total: idsToRun.length });
       try {
-        await generateWzM.mutateAsync({ orderId: id });
-        successCount += 1;
+        const doc = await generateWzM.mutateAsync({ orderId: id });
+        created.push({ id: doc.id, number: doc.document_number ?? 'WZ' });
       } catch (e) {
         errors.push(e instanceof Error ? e.message : 'Nieznany błąd');
       }
@@ -303,19 +306,16 @@ function OrdersPageContent() {
 
     setWzProgress(null);
     setGeneratingIds(new Set());
+    setWzSelectionMode(false);
+    setSelectedIds(new Set());
 
-    if (successCount === idsToRun.length) {
-      setWzSelectionMode(false);
-      setSelectedIds(new Set());
-      navigate('/delivery');
-      return;
-    }
-    if (successCount > 0) {
-      setWzError(`Wygenerowano ${successCount} z ${idsToRun.length} WZ. ${errors.join(' · ')}`.trim());
+    if (created.length > 0) {
+      setWzCreatedDocs(created);
+      if (errors.length > 0) setWzError(errors.join(' · '));
       return;
     }
     setWzError(errors.join(' · ') || 'Nie udało się wygenerować WZ');
-  }, [selectedIds, wzEligibleIdSet, generateWzM, navigate]);
+  }, [selectedIds, wzEligibleIdSet, generateWzM]);
 
   const handleCardClick = useCallback(
     (customer: Customer) => {
@@ -408,123 +408,215 @@ function OrdersPageContent() {
 
       {viewMode === 'day' && (
         <>
-          <OrderDayDateNav date={date} onChange={handleDateChange} />
-
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">Wybierz sklep</h1>
-              <p className="mt-0.5 text-xs text-slate-500">Zamówienia według daty dostawy</p>
-            </div>
-            <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
-              {deliveryEnabled && wzSelectionMode ? (
-                <>
-                  {wzProgress && generatingIds.size > 0 ? (
-                    <span className="w-full text-right text-[11px] text-muted-foreground sm:w-auto" role="status" aria-live="polite">
-                      WZ ({wzProgress.current}/{wzProgress.total})…
-                    </span>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={actionBtnSecondary}
-                    disabled={generatingIds.size > 0}
-                    onClick={onCancelWzSelection}
-                  >
-                    Anuluj
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className={actionBtn}
-                    disabled={selectedIds.size === 0 || generatingIds.size > 0}
-                    loading={generatingIds.size > 0 && !wzProgress}
-                    onClick={() => void onConfirmWzSelection()}
-                  >
-                    Utwórz WZ ({selectedIds.size})
-                  </Button>
-                </>
-              ) : null}
-              {deliveryEnabled && !wzSelectionMode ? (
-                <>
-                  {vanRoutesEnabled && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className={actionBtnSecondary}
-                      onClick={() => navigate('/van-routes')}
-                    >
-                      Trasy Vana
-                    </Button>
-                  )}
-                  {productionEnabled && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className={actionBtnSecondary}
-                      onClick={() => navigate(`/production/orders?date_from=${date}&date_to=${date}`)}
-                    >
-                      Produkcja dnia
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={actionBtnSecondary}
-                    disabled={wzEligibleOrders.length === 0}
-                    onClick={onEnterWzSelection}
-                  >
-                    Generuj WZ
-                  </Button>
-                </>
-              ) : null}
-              {canOrders && (
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+            {deliveryEnabled && wzSelectionMode ? (
+              <>
+                {wzProgress && generatingIds.size > 0 ? (
+                  <span className="text-xs text-slate-500" role="status" aria-live="polite">
+                    WZ ({wzProgress.current}/{wzProgress.total})…
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className="px-1 py-1 text-sm font-medium text-slate-600 hover:underline disabled:opacity-40"
+                  disabled={generatingIds.size > 0}
+                  onClick={onCancelWzSelection}
+                >
+                  Anuluj
+                </button>
                 <Button
                   type="button"
                   size="sm"
                   className={actionBtn}
-                  onClick={() => navigate(`/orders/new?date=${encodeURIComponent(date)}`)}
+                  disabled={selectedIds.size === 0 || generatingIds.size > 0}
+                  loading={generatingIds.size > 0 && !wzProgress}
+                  onClick={() => void onConfirmWzSelection()}
                 >
-                  + Nowe zamówienie
+                  Utwórz WZ ({selectedIds.size})
                 </Button>
+              </>
+            ) : (
+              <>
+                {deliveryEnabled && vanRoutesEnabled && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center px-1 py-1 text-sm font-medium text-slate-700 hover:underline"
+                    onClick={() => navigate('/van-routes')}
+                  >
+                    <span className="lg:hidden">Trasy</span>
+                    <span className="hidden lg:inline">Trasy Vana</span>
+                  </button>
+                )}
+                {deliveryEnabled && productionEnabled && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 px-1 py-1 text-sm font-medium text-orange-800 hover:underline"
+                    onClick={() => navigate(`/production/orders?date_from=${date}&date_to=${date}`)}
+                  >
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+                      <path d="M3 21h18M6 21V10l4 2V10l4 2V9l5 2v10" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span className="lg:hidden">Produkcja</span>
+                    <span className="hidden lg:inline">Produkcja dnia</span>
+                  </button>
+                )}
+                {deliveryEnabled && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 px-1 py-1 text-sm font-medium text-slate-700 hover:underline disabled:opacity-40"
+                    disabled={wzEligibleOrders.length === 0}
+                    onClick={onEnterWzSelection}
+                  >
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+                      <path d="M7 3h8l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" strokeLinejoin="round" />
+                      <path d="M15 3v6h6M8 13h8M8 17h5" strokeLinecap="round" />
+                    </svg>
+                    Generuj WZ
+                  </button>
+                )}
+                {canOrders && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 px-1 py-1 text-sm font-medium text-primary hover:underline"
+                    onClick={() => navigate(`/orders/new?date=${encodeURIComponent(date)}`)}
+                  >
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                      <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+                    </svg>
+                    Nowe zamówienie
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900">Wybierz sklep</h1>
+                <button
+                  type="button"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-500 md:hidden"
+                  aria-expanded={dayScopeInfoOpen}
+                  aria-label="Zamówienia według daty dostawy"
+                  onClick={() => setDayScopeInfoOpen((open) => !open)}
+                >
+                  i
+                </button>
+              </div>
+              <p className="mt-1 hidden text-xs text-slate-500 md:block">Zamówienia według daty dostawy</p>
+              {dayScopeInfoOpen && (
+                <p className="mt-1 text-xs text-slate-500 md:hidden">Zamówienia według daty dostawy.</p>
               )}
             </div>
           </div>
 
-          {/* Search */}
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Szukaj sklepu…"
-              aria-label="Szukaj sklepu po nazwie"
-              className="field-ios w-full pl-9"
-            />
-          </div>
+          <section className={cn('relative rounded-2xl border border-slate-200 bg-white md:rounded-3xl', dayFilterOpen && 'z-30')}>
+            <div className="overflow-hidden rounded-t-2xl border-b border-primary/15 bg-primary/5 px-4 py-3 md:rounded-t-3xl md:px-5">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+                      <rect x="4" y="5" width="16" height="15" rx="2" />
+                      <path d="M8 3v4M16 3v4M4 10h16" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                  <p className="text-sm font-semibold text-slate-900">Data dostawy:</p>
+                </div>
+                <div className="rounded-full border-2 border-primary bg-white px-1">
+                  <OrderDayDateNav date={date} onChange={handleDateChange} />
+                </div>
+              </div>
+            </div>
 
-          {/* Pills */}
-          <div className="-mx-1 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {PILLS.filter((p) => !(['has_wz', 'no_wz'] as FilterPill[]).includes(p.key) || (deliveryEnabled && canManageDelivery)).map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => setPill(p.key)}
-                className={cn(
-                  'shrink-0 rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
-                  pill === p.key
-                    ? 'border-primary bg-primary text-white'
-                    : 'border-slate-200 bg-white text-slate-700',
-                )}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+            <div className="p-4 md:p-5">
+              <div className="hidden flex-wrap items-center gap-2 md:flex">
+                {PILLS.filter((p) => !(['has_wz', 'no_wz'] as FilterPill[]).includes(p.key) || (deliveryEnabled && canManageDelivery)).map((p) => {
+                  const count = customers.filter((c) => customerMatchesDayPill(c, p.key, ordersByCustomerId, wzByOrderId)).length;
+                  const active = pill === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => setPill(p.key)}
+                      className={cn(
+                        'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+                        active
+                          ? 'border-primary bg-primary text-white'
+                          : 'border-slate-200 bg-white text-slate-700',
+                      )}
+                    >
+                      {p.label}
+                      <span className={cn('rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums', active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600')}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative md:hidden">
+                <label htmlFor="day-orders-status" className="mb-1.5 block text-sm font-medium text-slate-800">Pokaż</label>
+                <button
+                  id="day-orders-status"
+                  ref={dayFilterButtonRef}
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={dayFilterOpen}
+                  onClick={() => setDayFilterOpen((open) => !open)}
+                  className="select-pill flex w-full items-center justify-between text-left"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span>{PILLS.find((p) => p.key === pill)?.label}</span>
+                    <span className="font-semibold tabular-nums text-primary">
+                      {customers.filter((c) => customerMatchesDayPill(c, pill, ordersByCustomerId, wzByOrderId)).length}
+                    </span>
+                  </span>
+                  <svg className={cn('h-4 w-4 text-slate-500 transition-transform', dayFilterOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                    <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+                <AnchoredMenu open={dayFilterOpen} anchorRef={dayFilterButtonRef} label="Pokaż">
+                    {PILLS.filter((p) => !(['has_wz', 'no_wz'] as FilterPill[]).includes(p.key) || (deliveryEnabled && canManageDelivery)).map((p) => {
+                      const count = customers.filter((c) => customerMatchesDayPill(c, p.key, ordersByCustomerId, wzByOrderId)).length;
+                      const active = pill === p.key;
+                      return (
+                        <li key={p.key} role="option" aria-selected={active}>
+                          <button
+                            type="button"
+                            onClick={() => { setPill(p.key); setDayFilterOpen(false); }}
+                            className={cn(
+                              'flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-slate-900',
+                              active ? 'bg-primary/10 font-medium' : 'hover:bg-slate-50',
+                            )}
+                          >
+                            <span>{p.label}</span>
+                            <span className="font-semibold tabular-nums text-primary">{count}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                </AnchoredMenu>
+              </div>
+
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <div className="flex items-center gap-2">
+                  <p className="hidden whitespace-nowrap text-sm font-medium text-slate-800 md:block">Szukaj</p>
+                  <div className="relative min-w-0 flex-1">
+                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Szukaj sklepu…"
+                      aria-label="Szukaj sklepu po nazwie"
+                      className="field-ios w-full pl-9"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
 
           {wzError && (
             <div className="rounded-2xl border border-destructive/35 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
@@ -606,19 +698,82 @@ function OrdersPageContent() {
 
     </div>
 
-    {wzSuccessMsg && createPortal(
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 24 }}
-        className="fixed bottom-[calc(83px+1rem+env(safe-area-inset-bottom))] right-4 z-[300] flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 shadow-lg md:bottom-6"
-        role="status"
-      >
-        <svg className="h-5 w-5 shrink-0 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
-          <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <span className="text-[14px] font-medium text-emerald-800">{wzSuccessMsg}</span>
-      </motion.div>,
+    {wzCreatedDocs.length > 0 && createPortal(
+      <>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="fixed inset-0 z-[200] bg-foreground/30 backdrop-blur-sm"
+          onClick={() => setWzCreatedDocs([])}
+          aria-hidden
+        />
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="wz-bulk-success-title"
+          initial={{ opacity: 0, scale: 0.95, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+          className="fixed left-1/2 top-1/2 z-[210] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl bg-card shadow-[0_8px_32px_rgba(0,0,0,0.18)]"
+        >
+          <div className="px-5 pb-2 pt-6 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">
+              <svg className="h-6 w-6 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
+                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <h2 id="wz-bulk-success-title" className="text-[17px] font-semibold text-foreground">
+              {wzCreatedDocs.length === 1 ? 'Wygenerowano WZ' : `Wygenerowano ${wzCreatedDocs.length} WZ`}
+            </h2>
+          </div>
+          <ul className="mx-5 mb-1 mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+            {wzCreatedDocs.map((doc) => (
+              <li key={doc.id} className="flex items-center justify-between px-3 py-2.5">
+                <span className="text-[14px] font-semibold text-primary">{doc.number}</span>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/delivery/${doc.id}`)}
+                  className="text-[13px] font-medium text-slate-500 hover:text-primary hover:underline"
+                >
+                  Otwórz →
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-col gap-1 p-3 pt-2">
+            <button
+              type="button"
+              disabled={isPrintingWz}
+              onClick={async () => {
+                setIsPrintingWz(true);
+                try {
+                  const previews = await Promise.all(wzCreatedDocs.map((d) => deliveryService.fetchPreview(d.id)));
+                  openMultiWZPrintWindow(previews, workflowSettings);
+                } finally {
+                  setIsPrintingWz(false);
+                }
+              }}
+              className="w-full rounded-xl bg-primary py-3 text-[15px] font-semibold text-primary-foreground disabled:opacity-60"
+            >
+              {isPrintingWz ? 'Pobieranie…' : 'Drukuj WZ'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { navigate('/documents/wz', { state: { newWzIds: wzCreatedDocs.map((d) => d.id) } }); setWzCreatedDocs([]); }}
+              className="w-full rounded-xl border border-primary/30 py-3 text-[15px] font-semibold text-primary"
+            >
+              Przejdź do dokumentów WZ
+            </button>
+            <button
+              type="button"
+              onClick={() => setWzCreatedDocs([])}
+              className="w-full rounded-xl py-3 text-[15px] font-medium text-slate-500"
+            >
+              Zostań na zamówieniach
+            </button>
+          </div>
+        </motion.div>
+      </>,
       document.body,
     )}
     </>
@@ -949,7 +1104,16 @@ function CustomerShopRow({
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleExpand(e); }}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
             >
-              <ReportExpandIcon open={expanded} />
+              <svg
+                className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden
+              >
+                <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
               ) : null}
             </>
@@ -1033,6 +1197,29 @@ function orderStatusLeftBorderClass(status: Order['status']): string {
     case 'cancelled': return 'border-l-red-500';
     default: return 'border-l-muted-foreground/35';
   }
+}
+
+/** Single semantic badge for AllOrdersView cards — merges order status + production status into one pill. */
+function orderSemanticBadge(order: Order, productionEnabled: boolean): { label: string; className: string } {
+  const s = order.status;
+  const ps = order.production_status;
+
+  if (s === 'draft') return { label: 'Szkic', className: 'bg-slate-100 text-slate-500' };
+  if (s === 'invoiced') return { label: 'Zafakturowane', className: 'bg-violet-100 text-violet-700' };
+  if (s === 'cancelled') return { label: 'Anulowane', className: 'bg-red-100 text-red-600' };
+  if (s === 'delivered') return { label: 'Dostarczone', className: 'bg-emerald-100 text-emerald-700' };
+
+  // confirmed — differentiate by production stage (only when module enabled)
+  if (s === 'confirmed') {
+    if (productionEnabled) {
+      if (ps === 'completed') return { label: 'Wyprodukowane', className: 'bg-green-100 text-green-700' };
+      if (ps === 'partial') return { label: 'Częściowo', className: 'bg-amber-100 text-amber-700' };
+      if (ps === 'in_progress') return { label: 'W produkcji', className: 'bg-blue-100 text-blue-700' };
+    }
+    return { label: 'Potwierdzone', className: 'bg-indigo-100 text-indigo-700' };
+  }
+
+  return { label: s, className: 'bg-slate-100 text-slate-500' };
 }
 
 const plnFmt = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
@@ -1153,6 +1340,8 @@ function AllOrdersCompactHeader({
 }: AllOrdersCompactHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(search.trim().length > 0);
   const [scopeInfoOpen, setScopeInfoOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const statusButtonRef = useRef<HTMLButtonElement>(null);
   const dateKind = groupBy === 'production' ? 'Data produkcji' : 'Data dostawy';
   const searchVisible = searchOpen || search.trim().length > 0;
   const selectedTab = ORDER_TAB_FILTERS.find((tab) => tab.id === tabFilter) ?? ORDER_TAB_FILTERS[0];
@@ -1249,8 +1438,8 @@ function AllOrdersCompactHeader({
         </div>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white md:rounded-3xl">
-        <div className="border-b border-primary/15 bg-primary/5 px-4 py-3 md:px-5">
+      <section className={cn('relative rounded-2xl border border-slate-200 bg-white md:rounded-3xl', statusOpen && 'z-30')}>
+        <div className="overflow-hidden rounded-t-2xl border-b border-primary/15 bg-primary/5 px-4 py-3 md:rounded-t-3xl md:px-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-2.5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
@@ -1316,27 +1505,46 @@ function AllOrdersCompactHeader({
           })}
         </div>
 
-        <label htmlFor="all-orders-status" className="mb-1.5 block text-sm font-medium text-slate-800 md:hidden">Pokaż</label>
         <div className="relative md:hidden">
-          <div className="pointer-events-none absolute inset-y-0 left-3 right-8 flex items-center gap-1.5 text-sm font-medium" aria-hidden>
-            <span className="text-slate-900">{selectedTab.label}</span>
-            <span className="font-semibold tabular-nums text-primary">{selectedCount}</span>
-          </div>
-          <select
+          <label htmlFor="all-orders-status" className="mb-1.5 block text-sm font-medium text-slate-800">Pokaż</label>
+          <button
             id="all-orders-status"
-            value={tabFilter}
-            onChange={(e) => onTabFilterChange(e.target.value as OrderTabFilter)}
-            className="select-pill w-full text-transparent"
+            ref={statusButtonRef}
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={statusOpen}
+            onClick={() => setStatusOpen((open) => !open)}
+            className="select-pill flex w-full items-center justify-between text-left"
           >
-            {ORDER_TAB_FILTERS.map((tab) => (
-              <option key={tab.id} value={tab.id}>
-                {tab.label} · {countOrdersForTab(dateFiltered, tab.id)}
-              </option>
-            ))}
-          </select>
-          <svg className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-            <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+            <span className="flex items-center gap-1.5">
+              <span>{selectedTab.label}</span>
+              <span className="font-semibold tabular-nums text-primary">{selectedCount}</span>
+            </span>
+            <svg className={cn('h-4 w-4 text-slate-500 transition-transform', statusOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+              <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <AnchoredMenu open={statusOpen} anchorRef={statusButtonRef} label="Pokaż">
+              {ORDER_TAB_FILTERS.map((tab) => {
+                const count = countOrdersForTab(dateFiltered, tab.id);
+                const active = tabFilter === tab.id;
+                return (
+                  <li key={tab.id} role="option" aria-selected={active}>
+                    <button
+                      type="button"
+                      onClick={() => { onTabFilterChange(tab.id); setStatusOpen(false); }}
+                      className={cn(
+                        'flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-slate-900',
+                        active ? 'bg-primary/10 font-medium' : 'hover:bg-slate-50',
+                      )}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="font-semibold tabular-nums text-primary">{count}</span>
+                    </button>
+                  </li>
+                );
+              })}
+          </AnchoredMenu>
         </div>
 
         <div className="mt-4 hidden items-center gap-2 border-t border-slate-200 pt-3 lg:flex">
@@ -1428,6 +1636,139 @@ function AllOrdersCompactHeader({
         </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+function AllOrderCard({
+  order,
+  groupBy,
+  productionEnabled,
+  expanded,
+  onToggleExpand,
+  onOrderClick,
+}: {
+  order: Order;
+  groupBy: 'delivery' | 'production';
+  productionEnabled: boolean;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onOrderClick: () => void;
+}) {
+  const badge = orderSemanticBadge(order, productionEnabled);
+
+  // "Second date" — the date NOT used for grouping, shown only when different
+  const secondDate = groupBy === 'delivery'
+    ? (order.production_date && order.production_date !== order.delivery_date ? { label: 'prod.', date: order.production_date, cls: 'text-violet-600' } : null)
+    : (order.delivery_date && order.delivery_date !== (order.production_date ?? order.delivery_date) ? { label: 'dost.', date: order.delivery_date, cls: 'text-blue-600' } : null);
+
+  const hasWzOrInvoice = (order.wz_numbers?.length ?? 0) > 0 || (order.invoice_numbers?.length ?? 0) > 0;
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white md:rounded-3xl">
+      <div className="flex items-center gap-2 px-4 py-3">
+        {/* Main clickable area */}
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-left"
+          onClick={onOrderClick}
+        >
+          {/* Line 1: customer name + semantic badge + draft-WZ warning */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-medium text-slate-900">{order.customer_name}</span>
+            <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', badge.className)}>
+              {badge.label}
+            </span>
+            {order.wz_numbers?.some((d) => d.status === 'draft') && (
+              <svg className="h-4 w-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-label="Szkic WZ — wymaga uwagi">
+                <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </div>
+          {/* Line 2: production/delivery date — always visible */}
+          {secondDate && (
+            <div className="mt-0.5 text-[11px]">
+              <span className={secondDate.cls}>· {secondDate.label} {formatShortDate(secondDate.date)}</span>
+            </div>
+          )}
+        </button>
+
+        {/* Right: amount + item count */}
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold tabular-nums text-slate-900">
+            {formatMoneyGrossLocal(order.total_gross)}
+          </p>
+          <p className="text-[11px] tabular-nums text-muted-foreground">
+            {order.items.length} poz.
+          </p>
+        </div>
+
+        {/* Expand toggle — chevron down, rotates when open */}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onToggleExpand(); }}
+          aria-expanded={expanded}
+          aria-label={expanded ? 'Zwiń szczegóły' : 'Rozwiń szczegóły'}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
+        >
+          <svg
+            className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden
+          >
+            <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Expandable details: meta row + product list */}
+      {expanded && (
+        <div className="border-t border-slate-100 px-4 py-2">
+          {/* Meta: order number · second date · WZ · invoices */}
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {order.order_number && (
+              <span className="text-muted-foreground">{order.order_number}</span>
+            )}
+            {order.wz_numbers?.map((d) => (
+              <span key={d.id} className="contents">
+                <Link
+                  to={`/delivery/${d.id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className={d.status === 'draft'
+                    ? 'rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700 hover:bg-amber-200'
+                    : 'rounded-full bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 hover:bg-slate-200'}
+                >
+                  {d.number}
+                  {d.status === 'draft' && (
+                    <svg className="ml-0.5 inline h-3 w-3 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-label="szkic WZ">
+                      <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </Link>
+                {d.corrections?.map((kor) => (
+                  <Link key={kor.id} to={`/delivery/${kor.id}`} onClick={(e) => e.stopPropagation()} className="rounded-full bg-purple-100 px-1.5 py-0.5 font-medium text-purple-700 hover:bg-purple-200">{kor.number}</Link>
+                ))}
+              </span>
+            ))}
+            {order.invoice_numbers?.map((d) => (
+              <Link key={d.id} to={`/invoices/${d.id}`} onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-1.5 py-0.5 font-medium text-violet-700 hover:bg-violet-200">
+                {d.number}
+                {d.has_correction && <span className="ml-0.5 text-amber-500">KOR</span>}
+              </Link>
+            ))}
+          </div>
+          {order.items.length > 0 && (
+            <ul className="flex flex-col divide-y divide-slate-50">
+              {order.items.map((item) => (
+                <ItemRow key={item.id} item={item} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1724,98 +2065,18 @@ function AllOrdersView({ orders, isPending, onRefetch, onOrderClick, canOrders, 
             </span>
           </h2>
           <ul className="flex flex-col gap-2">
-            {dateOrders.map((order) => {
-              const open = expandedIds.has(order.id);
-              return (
+            {dateOrders.map((order) => (
               <li key={order.id}>
-                <div className={cn(
-                  'overflow-hidden rounded-2xl border border-slate-200 bg-white md:rounded-3xl',
-                  'border-l-4',
-                  orderStatusLeftBorderClass(order.status),
-                )}>
-                  <div className="flex items-center gap-3 px-4 py-3">
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 text-left"
-                      onClick={() => onOrderClick(order.id)}
-                    >
-                      {/* Linia 1: nazwa + status zamówienia */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-foreground">{order.customer_name}</span>
-                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', orderStatusBadgeClassName(order.status))}>
-                          {ORDER_STATUS_LABELS_PL[order.status]}
-                        </span>
-                      </div>
-                      {/* Linia 2: numer, status produkcji, druga data, WZ, faktury */}
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        {order.order_number && (
-                          <span className="text-[12px] text-muted-foreground">{order.order_number}</span>
-                        )}
-                        {productionEnabled && order.production_status === 'completed' && (
-                          <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[11px] font-medium text-green-700">Wyprod.</span>
-                        )}
-                        {productionEnabled && order.production_status === 'partial' && (
-                          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">Częśc. prod.</span>
-                        )}
-                        {productionEnabled && order.production_status === 'in_progress' && (
-                          <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">W prod.</span>
-                        )}
-                        {groupBy === 'delivery' && order.production_date && order.production_date !== order.delivery_date && (
-                          <span className="text-[11px] text-violet-600">· prod. {formatShortDate(order.production_date)}</span>
-                        )}
-                        {groupBy === 'production' && order.delivery_date && order.delivery_date !== (order.production_date ?? order.delivery_date) && (
-                          <span className="text-[11px] text-blue-600">· dost. {formatShortDate(order.delivery_date)}</span>
-                        )}
-                        {order.wz_numbers?.map((d) => (
-                          <span key={d.id} className="contents">
-                            <Link to={`/delivery/${d.id}`} onClick={(e) => e.stopPropagation()} className={d.status === 'draft' ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-200' : 'rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200'}>
-                              {d.number}{d.status === 'draft' ? ' ⚠' : ''}
-                            </Link>
-                            {d.corrections?.map((kor) => (
-                              <Link key={kor.id} to={`/delivery/${kor.id}`} onClick={(e) => e.stopPropagation()} className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-medium text-purple-700 hover:bg-purple-200">{kor.number}</Link>
-                            ))}
-                          </span>
-                        ))}
-                        {order.invoice_numbers?.map((d) => (
-                          <Link key={d.id} to={`/invoices/${d.id}`} onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 hover:bg-violet-200">
-                            {d.number}
-                            {d.has_correction && <span className="ml-0.5 text-amber-500">KOR</span>}
-                          </Link>
-                        ))}
-                      </div>
-                    </button>
-                    <div className="shrink-0 text-right">
-                      <p className="text-sm font-semibold tabular-nums text-slate-900">
-                        {formatMoneyGrossLocal(order.total_gross)}
-                      </p>
-                      <p className="text-[11px] tabular-nums text-muted-foreground">
-                        {order.items.length} poz.
-                      </p>
-                    </div>
-                    {order.items.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => toggleExpanded(order.id)}
-                        aria-expanded={open}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
-                      >
-                        <ReportExpandIcon open={open} />
-                      </button>
-                    )}
-                  </div>
-                  {open && order.items.length > 0 && (
-                    <div className="border-t border-slate-100 px-4 py-2">
-                      <ul className="flex flex-col divide-y divide-slate-50">
-                        {order.items.map((item) => (
-                          <ItemRow key={item.id} item={item} />
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
+                <AllOrderCard
+                  order={order}
+                  groupBy={groupBy}
+                  productionEnabled={!!productionEnabled}
+                  expanded={expandedIds.has(order.id)}
+                  onToggleExpand={() => toggleExpanded(order.id)}
+                  onOrderClick={() => onOrderClick(order.id)}
+                />
               </li>
-              );
-            })}
+            ))}
           </ul>
         </section>
       ))}

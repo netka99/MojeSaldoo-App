@@ -565,6 +565,7 @@ class DeliveryDocumentAPITests(TestCase):
             sale_date=date(2026, 5, 1),
             due_date=date(2026, 5, 15),
             status=Invoice.STATUS_DRAFT,
+            invoice_number="FV/2026/0001",
         )
         r1 = self.client.get(
             reverse("delivery-document-detail", kwargs={"uuid": str(d.uuid)}),
@@ -1412,12 +1413,12 @@ class DeliveryDocumentAPITests(TestCase):
             data={
                 "items": [
                     {
-                        "id": line_by_product[str(self.product.uuid)],
+                        "id": line_by_product[str(self.product.id)],
                         "quantity_actual": "2.00",
                         "quantity_returned": "0",
                     },
                     {
-                        "id": line_by_product[str(self.product_b.uuid)],
+                        "id": line_by_product[str(self.product_b.id)],
                         "quantity_actual": "3.00",
                         "quantity_returned": "0",
                     },
@@ -1459,12 +1460,12 @@ class DeliveryDocumentAPITests(TestCase):
             data={
                 "items": [
                     {
-                        "id": line_by_product[str(self.product.uuid)],
+                        "id": line_by_product[str(self.product.id)],
                         "quantity_actual": "2.00",
                         "quantity_returned": "0",
                     },
                     {
-                        "id": line_by_product[str(self.product_b.uuid)],
+                        "id": line_by_product[str(self.product_b.id)],
                         "quantity_actual": "3.00",
                         "quantity_returned": "0",
                     },

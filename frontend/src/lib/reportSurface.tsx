@@ -41,14 +41,14 @@ export function reportStatusClass(status: string): string {
 export function ReportExpandIcon({ open }: { open: boolean }) {
   return (
     <svg
-      className={cn('h-4 w-4 text-slate-500 transition-transform', open && 'rotate-90')}
+      className={cn('h-4 w-4 text-slate-500 transition-transform', open && 'rotate-180')}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
       aria-hidden
     >
-      <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

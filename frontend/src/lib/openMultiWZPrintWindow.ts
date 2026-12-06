@@ -1,40 +1,135 @@
 import { createElement } from 'react';
-import { WZPrintView } from '@/components/print/WZPrintView';
+import { WZPrintView, type WzPrintSettings } from '@/components/print/WZPrintView';
 import { openPrintFrame } from '@/lib/printFrame';
 import type { DeliveryDocumentPreviewPayload } from '@/types';
 
 const ROOT_ID = 'wz-multi-print-root';
 
-const EXTRA_STYLES = `
-  @media print {
-    /* In multi-doc mode, each wz-print-scope must flow normally (not position:absolute) */
-    .wz-print-scope { position: relative !important; left: auto !important; top: auto !important; width: 100% !important; }
-    .wz-multi-page-break { page-break-after: always; break-after: page; }
-  }
-`;
+function buildExtraStyles(copies: 1 | 2 | 3): string {
+  const base = `.wz-print-scope { position: relative !important; left: auto !important; top: auto !important; width: 100% !important; }`;
 
-export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[]): boolean {
+  if (copies === 3) {
+    return `
+      @page { size: A4 portrait; margin: 0; }
+      @media print {
+        ${base}
+        html, body { width: 210mm; height: 297mm; margin: 0; padding: 0; }
+        .wz-copies-grid { display: grid; grid-template-rows: 1fr 1fr 1fr; height: 297mm; width: 210mm; }
+        .wz-copies-grid > div { padding: 3mm 6mm; box-sizing: border-box; overflow: hidden; border-bottom: 1px dashed #bbb; }
+        .wz-copies-grid > div:last-child { border-bottom: none; }
+        .wz-print-scope { font-size: 7.5px; padding: 0 !important; }
+        .wz-print-title { font-size: 10px !important; margin-bottom: 2px !important; }
+        .wz-print-title-block { margin-bottom: 4px !important; padding-bottom: 3px !important; }
+        .wz-print-doc-box { padding: 2px 5px !important; min-width: 90px !important; }
+        .wz-print-doc-number { font-size: 8px !important; }
+        .wz-print-doc-date { font-size: 7px !important; }
+        .wz-print-parties { margin-bottom: 4px !important; gap: 4px 8px !important; }
+        .wz-print-party-box { padding: 2px 5px !important; }
+        .wz-print-party-box p { margin: 0 !important; line-height: 1.3 !important; }
+        .wz-print-table-wrap { margin-bottom: 4px !important; }
+        .wz-print-table th, .wz-print-table td { padding: 1px 3px !important; line-height: 1.3 !important; }
+        .wz-print-signatures { margin-top: 5px !important; gap: 6px !important; }
+        .wz-print-signatures > div { padding: 3px 5px !important; }
+        .wz-print-footer { display: none !important; }
+        .wz-multi-page-break { page-break-after: always; break-after: page; }
+      }
+    `;
+  }
+
+  if (copies === 2) {
+    return `
+      @page { size: A4 portrait; margin: 0; }
+      @media print {
+        ${base}
+        html, body { width: 210mm; height: 297mm; margin: 0; padding: 0; }
+        .wz-copies-grid { display: grid; grid-template-rows: 1fr 1fr; height: 297mm; width: 210mm; }
+        .wz-copies-grid > div { padding: 5mm 8mm; box-sizing: border-box; overflow: hidden; border-bottom: 1px dashed #bbb; }
+        .wz-copies-grid > div:last-child { border-bottom: none; }
+        .wz-print-scope { font-size: 9px; padding: 0 !important; }
+        .wz-print-title { font-size: 13px !important; }
+        .wz-print-title-block { margin-bottom: 6px !important; padding-bottom: 5px !important; }
+        .wz-print-doc-number { font-size: 10px !important; }
+        .wz-print-doc-date { font-size: 8px !important; }
+        .wz-print-parties { margin-bottom: 8px !important; gap: 8px 12px !important; }
+        .wz-print-party-box { padding: 5px 8px !important; }
+        .wz-print-table-wrap { margin-bottom: 8px !important; }
+        .wz-print-table th, .wz-print-table td { padding: 3px 5px !important; }
+        .wz-print-signatures { margin-top: 10px !important; }
+        .wz-print-footer { margin-top: 6px !important; padding-top: 4px !important; font-size: 7px !important; }
+        .wz-multi-page-break { page-break-after: always; break-after: page; }
+      }
+    `;
+  }
+
+  return `
+    @page { size: A4 portrait; }
+    @media print {
+      ${base}
+      .wz-multi-page-break { page-break-after: always; break-after: page; }
+    }
+  `;
+}
+
+export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[], printSettings?: WzPrintSettings): boolean {
   if (previews.length === 0) return false;
+
+  const copies: 1 | 2 | 3 = (printSettings?.wz_print_copies === 3) ? 3 : (printSettings?.wz_print_copies === 2) ? 2 : 1;
 
   const title =
     previews.length === 1
       ? `WZ ${previews[0]!.document.document_number?.trim() || previews[0]!.document.id.slice(0, 8)}`
       : `WZ — ${previews.length} dokumentów`;
 
-  const element = createElement(
-    'div',
-    null,
-    ...previews.map((preview, i) =>
-      createElement(
-        'div',
-        {
-          key: preview.document.id,
-          className: i < previews.length - 1 ? 'wz-multi-page-break' : undefined,
-        },
-        createElement(WZPrintView, { preview }),
+  // `copies` = strip size only (how many WZ fit per A4 page).
+  // If duplicate is on, each WZ appears twice (oryginał + kopia).
+  // All strips are grouped into pages of `copies`.
+  const duplicate = printSettings?.wz_print_duplicate ?? false;
+  let element;
+  if (copies > 1) {
+    const strips = duplicate ? previews.flatMap(p => [p, p]) : previews;
+    const pages: DeliveryDocumentPreviewPayload[][] = [];
+    for (let i = 0; i < strips.length; i += copies) {
+      pages.push(strips.slice(i, i + copies));
+    }
+    element = createElement(
+      'div',
+      null,
+      ...pages.map((page, pi) =>
+        createElement(
+          'div',
+          {
+            key: pi,
+            className: pi < pages.length - 1 ? 'wz-multi-page-break' : undefined,
+          },
+          createElement(
+            'div',
+            { className: 'wz-copies-grid' },
+            ...page.map((preview, ci) =>
+              createElement('div', { key: `${preview.document.id}-${ci}` },
+                createElement(WZPrintView, { preview, printSettings }),
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  } else {
+    const strips = duplicate ? previews.flatMap(p => [p, p]) : previews;
+    element = createElement(
+      'div',
+      null,
+      ...strips.map((preview, i) =>
+        createElement(
+          'div',
+          {
+            key: `${preview.document.id}-${i}`,
+            className: i < strips.length - 1 ? 'wz-multi-page-break' : undefined,
+          },
+          createElement(WZPrintView, { preview, printSettings }),
+        ),
+      ),
+    );
+  }
 
-  return openPrintFrame({ title, rootId: ROOT_ID, element, extraStyles: EXTRA_STYLES });
+  return openPrintFrame({ title, rootId: ROOT_ID, element, extraStyles: buildExtraStyles(copies) });
 }

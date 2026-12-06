@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { WZPrintView } from '@/components/print/WZPrintView';
+import { WZPrintView, type WzPrintSettings } from '@/components/print/WZPrintView';
 import { openPrintFrame } from '@/lib/printFrame';
 import type { DeliveryDocumentPreviewPayload } from '@/types';
 
@@ -8,6 +8,7 @@ export type OpenWZPrintWindowOptions = {
   title?: string;
   /** Value for the „Wystawił:” line (optional). */
   issuedByName?: string;
+  printSettings?: WzPrintSettings;
 };
 
 const ROOT_ID = 'wz-print-root';
@@ -33,6 +34,7 @@ export function openWZPrintWindow(
     element: createElement(WZPrintView, {
       issuedByName: options?.issuedByName,
       preview,
+      printSettings: options?.printSettings,
     }),
   });
 }

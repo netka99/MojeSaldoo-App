@@ -107,6 +107,7 @@ function injectPrintBaseStyles(doc: Document) {
   const s = doc.createElement('style');
   s.setAttribute('data-mojesaldoo-print', '1');
   s.textContent = [
+    '@page{margin:0;}',
     'html,body{margin:0;padding:0;background:#fff !important;min-height:100%;}',
     'body{color:#111 !important;-webkit-font-smoothing:antialiased;}',
     // Ensure print root is never hidden by cloned theme / Tailwind

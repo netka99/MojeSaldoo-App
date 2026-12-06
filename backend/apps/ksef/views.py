@@ -1911,25 +1911,27 @@ def _parse_vat_totals(text: str) -> tuple[str, str]:
             total_vat = f"{vat_sum:.2f}"
 
     # Format 4: "PTU A 23% netto vat brutto" table (Zabka, Carrefour)
-    if not total_vat:
-        ptu_re = re.compile(
-            r"PTU\s+[A-Z]\s+[\d,.]+\s*%\s+([\d\s]+[,.]\d{2})\s+([\d\s]+[,.]\d{2})\s+([\d\s]+[,.]\d{2})",
-            re.IGNORECASE,
-        )
-        net_sum = vat_sum = 0.0
-        found = False
-        for pm in ptu_re.finditer(text):
-            try:
-                net_sum += float(pm.group(1).replace(" ", "").replace(",", "."))
-                vat_sum += float(pm.group(2).replace(" ", "").replace(",", "."))
-                found = True
-            except ValueError:
-                pass
-        if found:
-            if not total_net:
-                total_net = f"{net_sum:.2f}"
-            if not total_vat:
-                total_vat = f"{vat_sum:.2f}"
+    # Always scan for total_net from this table; only use the VAT sum when no
+    # earlier format already found it (e.g. SUMA PTU line may appear alongside
+    # the PTU breakdown table, giving us the correct net but redundant VAT).
+    ptu_re = re.compile(
+        r"PTU\s+[A-Z]\s+[\d,.]+\s*%\s+([\d\s]+[,.]\d{2})\s+([\d\s]+[,.]\d{2})\s+([\d\s]+[,.]\d{2})",
+        re.IGNORECASE,
+    )
+    net_sum = vat_sum = 0.0
+    found = False
+    for pm in ptu_re.finditer(text):
+        try:
+            net_sum += float(pm.group(1).replace(" ", "").replace(",", "."))
+            vat_sum += float(pm.group(2).replace(" ", "").replace(",", "."))
+            found = True
+        except ValueError:
+            pass
+    if found:
+        if not total_net:
+            total_net = f"{net_sum:.2f}"
+        if not total_vat:
+            total_vat = f"{vat_sum:.2f}"
 
     # Net amount
     if not total_net:

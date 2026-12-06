@@ -155,16 +155,22 @@ class HarmonogramServiceTest(TestCase):
         self.assertEqual(b2b_events[0]["status"], "paid")
 
     def test_unpaid_b2b_invoice_appears_on_due_date(self):
+        # Use a month well in the future so the due date is never considered overdue.
+        today = datetime.date.today()
+        future_year = today.year + 2
+        future_month_str = f"{future_year}-03"
+        issue = datetime.date(future_year, 3, 1)
+        due = datetime.date(future_year, 3, 15)
         self._make_invoice(
-            issue_date=datetime.date(2026, 8, 20),
-            due_date=datetime.date(2026, 9, 15),
+            issue_date=issue,
+            due_date=due,
             total_gross=Decimal("500.00"),
             status=Invoice.STATUS_SENT,
         )
-        result = compute_harmonogram(self.company, self.month)
+        result = compute_harmonogram(self.company, future_month_str)
         b2b_events = [e for e in result["events"] if e["type"] == "b2b_incoming"]
         self.assertEqual(len(b2b_events), 1)
-        self.assertEqual(b2b_events[0]["date"], "2026-09-15")
+        self.assertEqual(b2b_events[0]["date"], str(due))
         self.assertEqual(b2b_events[0]["status"], "expected")
 
     def test_b2c_entry_appears_as_paid(self):

@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from apps.common.serializers import UUIDModelSerializer
+from apps.common.serializers import UUIDModelSerializer, UUIDRelatedField
+from apps.products.models import Warehouse
 
 from .models import InventoryCount, InventoryCountItem
 
@@ -34,6 +35,7 @@ class InventoryCountItemSerializer(UUIDModelSerializer):
 class InventoryCountSerializer(UUIDModelSerializer):
     items = InventoryCountItemSerializer(many=True, read_only=True)
     warehouse_name = serializers.SerializerMethodField()
+    warehouse = UUIDRelatedField(queryset=Warehouse.objects.all(), slug_field="id")
 
     class Meta:
         model = InventoryCount
@@ -61,6 +63,8 @@ class InventoryCountSerializer(UUIDModelSerializer):
 
 
 class InventoryCountCreateSerializer(UUIDModelSerializer):
+    warehouse = UUIDRelatedField(queryset=Warehouse.objects.all(), slug_field="id")
+
     class Meta:
         model = InventoryCount
         fields = [

@@ -1073,7 +1073,7 @@ export function DeliveryDocumentDetailPage() {
   const onPrintWz = () => {
     if (!deliveryPreview) return;
     setPrintError(null);
-    const opened = openWZPrintWindow(deliveryPreview);
+    const opened = openWZPrintWindow(deliveryPreview, { printSettings: workflowSettings });
     if (!opened) setPrintError('Nie udało się otworzyć widoku drukowania. Odśwież stronę i spróbuj ponownie.');
   };
 
@@ -1269,7 +1269,7 @@ export function DeliveryDocumentDetailPage() {
                     onClick={() => {
                       if (id) {
                         deliveryService.fetchPreview(id).then((preview) => {
-                          openWZPrintWindow(preview);
+                          openWZPrintWindow(preview, { printSettings: workflowSettings });
                         }).catch(() => {});
                       }
                     }}

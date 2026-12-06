@@ -946,7 +946,7 @@ class CustomerProductPriceTests(TestCase):
             product=self.product,
             price_net=Decimal("2.50"),
         )
-        resp = self.client.get(self._url_list(), {"customer_id": str(self.customer.id)})
+        resp = self.client.get(self._url_list(), {"customer_id": str(self.customer.uuid)})
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(resp.data), 1)
         self.assertEqual(resp.data[0]["price_net"], "2.50")

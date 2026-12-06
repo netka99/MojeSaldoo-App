@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { format } from 'date-fns';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import {
@@ -461,8 +461,8 @@ function OrderForm({
       <details className="group">
         <summary className="cursor-pointer list-none">
           <span className="flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600">
-            <svg className="h-3 w-3 transition-transform group-open:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-              <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+            <svg className="h-3 w-3 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+              <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             Notatki
           </span>
@@ -1276,6 +1276,7 @@ type FormState =
 
 export function ProductionOrdersPage() {
   const canProduction = usePermission('can_manage_production');
+  const navigate = useNavigate();
 
   if (!authStorage.getAccessToken()) return <Navigate to="/login" replace />;
 
@@ -1456,7 +1457,17 @@ export function ProductionOrdersPage() {
 
   return (
     <div className="space-y-3 p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Wróć"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
+        >
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+            <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
         <h1 className="text-base font-bold text-slate-900 md:text-xl">Produkcja</h1>
       </div>
 

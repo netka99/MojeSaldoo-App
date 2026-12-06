@@ -69,7 +69,7 @@ Pogrubione są tylko numer i kwota. Reszta wiersza zostaje zwykłą grubością.
 
 Wiersz tabeli ma jeden rytm na liście i w raportach:
 
-- Strzałka rozwijania jest zawsze w pierwszej kolumnie, z lewej. Wskazuje w prawo i obraca się o 90°, gdy wiersz jest otwarty. Kliknięcie strzałki albo wiersza otwiera szczegóły.
+- Strzałka rozwijania jest w pierwszej kolumnie, z lewej. Wskazuje w dół i obraca się o 180°, gdy wiersz jest otwarty. W bok zostaje tylko przy przejściu na inną stronę.
 - Numer dokumentu to link `text-sm font-semibold text-primary`.
 - Daty: `text-sm text-slate-500`, format polski, np. „24 lip 2026”.
 - Kwota: do prawej, `text-sm font-semibold tabular-nums text-slate-900`.
@@ -369,7 +369,7 @@ Filtr z liczbą jest półokrągły, `rounded-2xl`, nie kapsuła. Tekst w jednej
 | Spoczynkowy | `border-slate-200 bg-white text-slate-700` |
 | Liczba | `rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums`; na zaznaczonym `bg-white/20 text-white`, obok `bg-slate-100 text-slate-600` |
 
-Od `md` pigułki stoją w jednym rzędzie i mogą zawinąć się całe, nigdy w połowie napisu. Na telefonie zamiast rzędu jest jeden select „Pokaż”. Natywny select nie pokoloruje części tekstu, więc napis jest przezroczysty, a na wierzchu leży nazwa i liczba w `text-primary`.
+Od `md` pigułki stoją w jednym rzędzie i mogą zawinąć się całe, nigdy w połowie napisu. Na telefonie zamiast rzędu jest lista „Pokaż”: zamknięta wygląda jak `select-pill`, otwarta pokazuje białe menu z nazwą i liczbą w `text-primary`. Nie używaj natywnego selecta z `text-transparent`, bo opcje w rozwijanej liście znikają.
 
 ### Zakres dat pod pigułkami
 
@@ -383,6 +383,12 @@ const dateFieldClass = 'cursor-pointer rounded-2xl border border-slate-200 bg-wh
 
 Na formularzu data zostaje `date-pill`. Szare tło `#F2F2F7` i kanciaste `rounded-lg` nie stoją obok pigułek listy.
 
+### Widok dzienny
+
+Ten sam nagłówek. Zamiast zakresu dat jest pole „Szukaj”, bo lista jest po kliencie i zostaje widoczna także na telefonie. Data dnia stoi w pasie na górze karty, w niebieskiej obwódce, bo od niej zależy lista. Kafelki klientów nie zmieniają się. Na telefonie pigułki statusu chowają się w listę „Pokaż”. To nie jest natywny select z przezroczystym tekstem, bo wtedy opcje znikają. Zdanie pod tytułem chowa się pod „i”.
+
+Ten sam układ, bez przełącznika daty, jest na liście klientów: ciche linki „Importuj” i „Nowy klient”, pigułki albo lista „Pokaż”, a pod cienką linią szukanie. Lista otwiera się nad treścią, nie jest obcinana przez kartę.
+
 ---
 
 ## Strzałki
@@ -392,7 +398,7 @@ Są trzy rodzaje. Nie mieszaj ich.
 | Rodzaj | Gdzie | Wygląd |
 |---|---|---|
 | Wstecz | Obok tytułu strony, z lewej | Szare koło bez cienia. Wskazuje w lewo |
-| Rozwijanie wiersza | Pierwsza kolumna tabeli | Mała, szara, wskazuje w prawo. Otwarty wiersz obraca ją o 90° |
+| Rozwijanie wiersza | Pierwsza kolumna tabeli | Mała, szara, wskazuje w dół. Otwarty wiersz obraca ją o 180° |
 | Akordeon | Po prawej w nagłówku karty | Mała, szara, wskazuje w dół. Otwarta sekcja obraca ją o 180° |
 
 ### Wstecz
@@ -416,7 +422,7 @@ Tytuł stoi obok, w `flex items-center gap-3`. Strzałka wraca do poprzedniej st
 
 ### Rozwijanie wiersza (tabela)
 
-Użyj `ReportExpandIcon` z `frontend/src/lib/reportSurface.tsx`. Ikona `h-4 w-4 text-slate-500`, ścieżka w prawo, `rotate-90` gdy wiersz jest otwarty. Kliknięcie strzałki albo wiersza otwiera szczegóły. Na liście faktur checkbox zaznaczenia, gdy tryb wyboru jest włączony, stoi przed strzałką.
+Użyj `ReportExpandIcon` z `frontend/src/lib/reportSurface.tsx`. Ikona `h-4 w-4 text-slate-500`, ścieżka w dół, `rotate-180` gdy wiersz jest otwarty. Kliknięcie strzałki albo wiersza otwiera szczegóły. Na liście faktur checkbox zaznaczenia, gdy tryb wyboru jest włączony, stoi przed strzałką.
 
 Strzałka jest w **pierwszej kolumnie, z lewej**. Nie przenoś jej na prawą stronę tabeli.
 
@@ -433,6 +439,8 @@ Strzałka jest w **pierwszej kolumnie, z lewej**. Nie przenoś jej na prawą str
 
 Gdy wiersze są kartami (nie tabelą), rozwijanie dochodzi jako dodatkowy przycisk po **prawej** stronie karty, obok ceny/licznika. Kliknięcie środka karty nadal nawiguje do szczegółów.
 
+Strzałka wskazuje **w dół**, jak akordeon. W bok oznaczałaby przejście na inną stronę. Otwarta karta obraca ją o 180°.
+
 ```tsx
 <div className="flex items-center gap-3 px-4 py-3">
   {/* klik środka → szczegóły */}
@@ -441,11 +449,13 @@ Gdy wiersze są kartami (nie tabelą), rozwijanie dochodzi jako dodatkowy przyci
   </button>
   {/* prawa strona: cena/licznik */}
   <div className="shrink-0 text-right">...</div>
-  {/* strzałka rozwijania — na końcu, po prawej */}
+  {/* strzałka rozwijania — na końcu, po prawej, w dół */}
   {hasItems && (
     <button onClick={() => toggle(id)} aria-expanded={open}
       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100">
-      <ReportExpandIcon open={open} />
+      <svg className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+        <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
   )}
 </div>
@@ -463,7 +473,7 @@ Chevron `h-4 w-4 text-slate-400`, ścieżka w dół (`M6 9l6 6 6-6`), `rotate-18
 </svg>
 ```
 
-Nie używaj `rotate-90` dla akordeonu. Nie używaj chevron-w-dół dla rozwijania wiersza tabeli.
+Nie używaj `rotate-90` dla akordeonu ani dla rozwijania wiersza. Strzałka w bok oznacza przejście na inną stronę.
 
 ---
 

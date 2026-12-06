@@ -257,8 +257,8 @@ class DeliveryDocumentListSerializer(UUIDModelSerializer):
 
     order_id = UUIDRelatedField(source="order", read_only=True)
     to_customer_id = UUIDRelatedField(source="to_customer", read_only=True)
-    from_warehouse_id = UUIDRelatedField(source="from_warehouse", read_only=True)
-    to_warehouse_id = UUIDRelatedField(source="to_warehouse", read_only=True)
+    from_warehouse_id = UUIDRelatedField(source="from_warehouse", slug_field="id", read_only=True)
+    to_warehouse_id = UUIDRelatedField(source="to_warehouse", slug_field="id", read_only=True)
     linked_wz_id = UUIDRelatedField(source="linked_wz", read_only=True)
     van_route_id = UUIDRelatedField(source="van_route", read_only=True)
     from_supplier_id = UUIDRelatedField(source="from_supplier", read_only=True)
@@ -406,12 +406,14 @@ class DeliveryDocumentSerializer(UUIDModelSerializer):
     from_warehouse_id = UUIDRelatedField(
         queryset=Warehouse.objects.all(),
         source="from_warehouse",
+        slug_field="id",
         required=False,
         allow_null=True,
     )
     to_warehouse_id = UUIDRelatedField(
         queryset=Warehouse.objects.all(),
         source="to_warehouse",
+        slug_field="id",
         required=False,
         allow_null=True,
     )

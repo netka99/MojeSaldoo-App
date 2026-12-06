@@ -227,10 +227,13 @@ def apply_pz_receipt(pz_document: "DeliveryDocument", user) -> None:
 
 
 def default_from_warehouse_for_delivery(company_id):
-    """Use the main MG warehouse as the default source for WZ documents.
-    Van routing (MM → van → WZ) is handled separately; WZ created directly
-    from an order always deducts from the main warehouse."""
-    return active_main_warehouse_for_company(company_id)
+    """Return the preferred source warehouse for a WZ document.
+
+    Prefers an active mobile (van) warehouse so that WZ completion deducts
+    stock from the loaded van; falls back to the main MG warehouse when no
+    mobile warehouse exists for the company.
+    """
+    return active_mobile_warehouse_for_company(company_id) or active_main_warehouse_for_company(company_id)
 
 
 def generate_delivery_from_order(order: Order, user=None) -> DeliveryDocument:
