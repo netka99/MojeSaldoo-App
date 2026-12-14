@@ -461,6 +461,45 @@ function WorkflowSettingsSection({ companyId, canEdit }: WorkflowSettingsSection
             );
           })}
         </ul>
+
+        {/* production_mode — radio choice, not a boolean toggle */}
+        <div className={cn(cardCls, 'p-4 md:p-5')}>
+          <p className="text-sm font-semibold text-slate-900">Tryb produkcji</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            Określa czy zlecenia produkcji mogą być powiązane z zamówieniami klientów.{'\n'}
+            <strong>Powiązana z zamówieniami</strong> — możesz zaznaczyć zamówienia i wpisać ile szt. dla każdego. Reszta trafia na magazyn. Planowanie i raporty pokazują pełne powiązania PRD ↔ ZAM.{'\n'}
+            <strong>Na zapas (bez powiązań)</strong> — cała produkcja trafia na magazyn. WZ do zamówień wystawiasz osobno ze stanu. Prostszy przepływ dla firm, które nie potrzebują planowania pod zamówienie.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:gap-4">
+            {(['linked', 'stock'] as const).map((mode) => {
+              const active = (settings?.production_mode ?? 'linked') === mode;
+              const label = mode === 'linked' ? 'Powiązana z zamówieniami' : 'Na zapas / bez powiązań';
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={!canEdit || updateMutation.isPending}
+                  onClick={() => void updateMutation.mutateAsync({ production_mode: mode })}
+                  className={cn(
+                    'flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors',
+                    active
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    (!canEdit || updateMutation.isPending) && 'cursor-not-allowed opacity-50',
+                  )}
+                >
+                  <span className={cn(
+                    'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2',
+                    active ? 'border-primary' : 'border-slate-300',
+                  )}>
+                    {active && <span className="h-2 w-2 rounded-full bg-primary" />}
+                  </span>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Confirm dialog for auto_deliver_wz */}

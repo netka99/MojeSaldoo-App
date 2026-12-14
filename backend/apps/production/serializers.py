@@ -238,29 +238,43 @@ class ProductionOrderCreateSerializer(UUIDModelSerializer):
                 raise serializers.ValidationError(
                     {"inputs": "Tryb wsadu wymaga podania składników (inputs)."}
                 )
-        # Block duplicate orders for the same source orders
+
         source_entries = data.get("source_orders") or []
+        qty_produced = data.get("quantity_produced") or 0
+
         if source_entries:
             from apps.orders.models import Order
+            from decimal import Decimal as D
+
             order_uuids = [e["order"] for e in source_entries]
             orders = list(Order.objects.filter(uuid__in=order_uuids))
-            # Find orders already fully scheduled (remaining_qty <= 0)
-            # by comparing total order demand vs already scheduled quantity
-            from apps.orders.models import OrderItem
-            from decimal import Decimal as D
+            order_map = {str(o.uuid): o for o in orders}
+
+            # 1. Validate: sum of linked quantities must not exceed qty_produced
+            total_linked = sum(D(str(e["quantity"])) for e in source_entries)
+            if total_linked > D(str(qty_produced)):
+                raise serializers.ValidationError(
+                    {
+                        "source_orders": (
+                            f"Suma ilości powiązanych zamówień ({total_linked}) "
+                            f"przekracza ilość produkcji ({qty_produced}). "
+                            "Zmniejsz ilości per zamówienie lub zwiększ ilość produkcji."
+                        )
+                    }
+                )
+
+            # 2. Validate: no order already fully covered by another active draft PRD
             already_in_production = ProductionOrderSource.objects.filter(
                 production_order__status=ProductionOrder.STATUS_DRAFT,
                 order__uuid__in=order_uuids,
                 quantity__gt=0,
             ).select_related("production_order", "order")
 
-            # Group scheduled qty per order
             scheduled_by_order: dict = {}
             for link in already_in_production:
                 oid = str(link.order.uuid)
                 scheduled_by_order[oid] = scheduled_by_order.get(oid, D("0")) + link.quantity
 
-            # Find the quantity being requested for each order from the new submission
             requested_by_order = {str(e["order"]): D(str(e["quantity"])) for e in source_entries}
 
             conflicts = []
@@ -268,14 +282,12 @@ class ProductionOrderCreateSerializer(UUIDModelSerializer):
                 requested = requested_by_order.get(oid, D("0"))
                 if requested <= 0:
                     continue
-                # Find the order's total remaining demand
-                order_obj = next((o for o in Order.objects.filter(uuid=oid)), None)
+                order_obj = order_map.get(oid)
                 if order_obj is None:
                     continue
-                # Would scheduling requested qty exceed total order demand?
                 total_for_order = D(str(
                     sum(
-                        item.quantity - (item.quantity_delivered or D("0"))
+                        item.quantity - (item.quantity_produced or D("0"))
                         for item in order_obj.items.all()
                     )
                 ))
@@ -289,10 +301,10 @@ class ProductionOrderCreateSerializer(UUIDModelSerializer):
                 raise serializers.ValidationError(
                     {"source_orders": f"Zamówienia już w aktywnym zleceniu: {', '.join(conflicts)}"}
                 )
+
             # Attach resolved Order objects for use in create()
-            order_map = {str(o.uuid): o for o in orders}
             data["_resolved_source_orders"] = [
-                (order_map[str(e["order"])], e["quantity"])
+                (order_map[str(e["order"])], D(str(e["quantity"])))
                 for e in source_entries
                 if str(e["order"]) in order_map
             ]

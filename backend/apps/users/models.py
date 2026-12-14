@@ -433,6 +433,23 @@ class CompanyWorkflowSettings(models.Model):
         ),
     )
 
+    PRODUCTION_MODE_LINKED = "linked"
+    PRODUCTION_MODE_STOCK = "stock"
+    PRODUCTION_MODE_CHOICES = [
+        (PRODUCTION_MODE_LINKED, "Powiązana z zamówieniami (MTO)"),
+        (PRODUCTION_MODE_STOCK,  "Na zapas / bez powiązań (MTS)"),
+    ]
+    production_mode = models.CharField(
+        max_length=10,
+        choices=PRODUCTION_MODE_CHOICES,
+        default=PRODUCTION_MODE_LINKED,
+        help_text=(
+            "'linked' — production orders can be linked to customer orders with per-order quantities. "
+            "'stock' — production always goes to warehouse stock with no customer order links. "
+            "Affects what the production form shows and how documents are connected."
+        ),
+    )
+
     # Timestamps tracking when each boolean flag was last changed (None = never changed).
     orders_required_changed_at = models.DateTimeField(null=True, blank=True)
     wz_required_before_invoice_changed_at = models.DateTimeField(null=True, blank=True)

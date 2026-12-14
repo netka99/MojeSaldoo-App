@@ -170,6 +170,7 @@ export interface CompanyWorkflowSettings {
   wz_print_show_prices: boolean;
   wz_print_show_returns: boolean;
   track_crates: boolean;
+  production_mode: 'linked' | 'stock';
 }
 
 export interface CompanyWrite {

@@ -29,13 +29,15 @@ const n2 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 });
 
 // ── Source order row (expandable) ────────────────────────────────────────────
 
-function SourceOrderRow({ order: o, checked, onToggle, highlightProductId, scheduledQty, totalQty }: {
+function SourceOrderRow({ order: o, checked, onToggle, highlightProductId, scheduledQty, totalQty, linkedQty, onLinkedQtyChange }: {
   order: Order;
   checked: boolean;
   onToggle: () => void;
   highlightProductId?: string;
   scheduledQty?: number;   // how much of this order is already in active production
   totalQty?: number;       // total remaining for this order (for the highlighted product)
+  linkedQty?: number;      // quantity allocated to this order in the current PRD form
+  onLinkedQtyChange?: (qty: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const items = o.items ?? [];
@@ -44,6 +46,10 @@ function SourceOrderRow({ order: o, checked, onToggle, highlightProductId, sched
     : undefined;
   const inProduction = (scheduledQty ?? 0) > 0;
   const fullyScheduled = totalQty != null && scheduledQty != null && scheduledQty >= totalQty;
+  // Default qty shown in input = remaining_qty for this order (totalQty already accounts for scheduled)
+  const defaultQty = totalQty != null && scheduledQty != null
+    ? Math.max(0, totalQty - scheduledQty)
+    : (totalQty ?? 0);
 
   return (
     <div className={cn(fullyScheduled ? 'opacity-50' : checked && 'bg-primary/5')}>
@@ -56,7 +62,7 @@ function SourceOrderRow({ order: o, checked, onToggle, highlightProductId, sched
         />
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
           onClick={() => setExpanded((v) => !v)}
         >
           <div className="min-w-0 flex-1">
@@ -67,36 +73,34 @@ function SourceOrderRow({ order: o, checked, onToggle, highlightProductId, sched
             )}
             {inProduction && scheduledQty != null && (
               <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
-                w produkcji: {n2.format(scheduledQty)} szt.
+                w prod.: {n2.format(scheduledQty)} szt.
               </span>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {highlightedItem && (
-              <div className="text-right">
-                {inProduction && scheduledQty != null && totalQty != null && scheduledQty < totalQty ? (
-                  <>
-                    <span className="text-sm font-semibold text-slate-800 tabular-nums">
-                      {n2.format(totalQty - scheduledQty)} szt.
-                    </span>
-                    <span className="ml-1 text-xs text-slate-400 line-through tabular-nums">
-                      {n2.format(totalQty)}
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm font-semibold text-slate-800 tabular-nums">
-                    {parseFloat(String(highlightedItem.quantity)).toLocaleString('pl-PL')} {highlightedItem.product_unit}
-                  </span>
-                )}
-              </div>
-            )}
-            {items.length > 0 && (
-              <svg viewBox="0 0 24 24" fill="none" className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', expanded && 'rotate-180')} stroke="currentColor" strokeWidth={2}>
-                <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            )}
-          </div>
+          {items.length > 0 && (
+            <svg viewBox="0 0 24 24" fill="none" className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} stroke="currentColor" strokeWidth={2}>
+              <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
         </button>
+        {/* Qty input — shown only when checked and onLinkedQtyChange provided */}
+        {checked && onLinkedQtyChange ? (
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={linkedQty ?? defaultQty}
+            onChange={(e) => onLinkedQtyChange(Number(e.target.value))}
+            onClick={(e) => e.stopPropagation()}
+            className="w-20 shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right text-sm font-semibold tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        ) : (
+          highlightedItem && (
+            <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-500">
+              {n2.format(defaultQty)} szt.
+            </span>
+          )
+        )}
       </div>
       {expanded && items.length > 0 && (
         <div className="border-t border-border/40 bg-muted/20 px-3 pb-2 pt-1.5">
@@ -130,6 +134,7 @@ function OrderForm({
   prefillSourceOrders,
   highlightProductId,
   defaultCompleteImmediately,
+  productionMode,
   onSave,
   onCancel,
   saving,
@@ -140,19 +145,22 @@ function OrderForm({
   prefillSourceOrders?: PlanningOrder[];   // planning orders with remaining_qty/scheduled_qty
   highlightProductId?: string;
   defaultCompleteImmediately?: boolean;
+  productionMode?: 'linked' | 'stock';
   onSave: (data: ProductionOrderCreate, completeImmediately: boolean) => void;
   onCancel: () => void;
   saving: boolean;
 }) {
+  const isLinkedMode = (productionMode ?? 'linked') === 'linked';
   const lockedFromPlanning = !!prefillRecipeId;
   const [completeImmediately, setCompleteImmediately] = useState(defaultCompleteImmediately ?? false);
-  const [isStockProduction, setIsStockProduction] = useState(false);
   const [recipeId, setRecipeId] = useState(prefillRecipeId ?? '');
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [mode, setMode] = useState<'simple' | 'batch'>('simple');
   const [qtyProduced, setQtyProduced] = useState(prefillQty ? String(prefillQty) : '');
   const [qtyManuallyEdited, setQtyManuallyEdited] = useState(false);
   const [sourceOrderIds, setSourceOrderIds] = useState<Set<string>>(new Set());
+  // Per-order qty allocation: orderId → qty. If not set, defaults to remaining_qty.
+  const [sourceOrderQties, setSourceOrderQties] = useState<Map<string, number>>(new Map());
   const [sourceOrdersPrefilled, setSourceOrdersPrefilled] = useState(false);
   const [notes, setNotes] = useState('');
   const { data: ordersData } = useOrderListQuery(1, { status: 'confirmed', page_size: 100 });
@@ -196,36 +204,51 @@ function OrderForm({
     }
   }, [ordersData, prefillSourceOrders, sourceOrdersPrefilled, planningOrderMap]);
 
-  // Recalculate qty from checked orders using remaining_qty from planning data
-  // Cap at prefillQty when provided (suggested_production_qty already accounts for stock on hand)
-  useEffect(() => {
-    if (qtyManuallyEdited || sourceOrderIds.size === 0) return;
-    let total = 0;
-    for (const id of sourceOrderIds) {
-      const po = planningOrderMap.get(id);
-      if (po) {
-        total += Number(po.remaining_qty);
-      } else if (highlightProductId) {
-        // Fallback: use item quantity from customer order data
-        const o = allOrders.find((x) => x.id === id);
-        const item = o?.items?.find((i) => i.product_id === highlightProductId);
-        if (item) total += parseFloat(String(item.quantity));
-      }
+  // Helper: get the effective qty allocated to a given order in the form
+  function getLinkedQtyForOrder(orderId: string): number {
+    if (sourceOrderQties.has(orderId)) return sourceOrderQties.get(orderId)!;
+    // Default: remaining_qty from planning, or item quantity
+    const po = planningOrderMap.get(orderId);
+    if (po) return Math.max(0, Number(po.remaining_qty));
+    if (highlightProductId) {
+      const o = allOrders.find((x) => x.id === orderId);
+      const item = o?.items?.find((i) => i.product_id === highlightProductId);
+      if (item) return parseFloat(String(item.quantity));
     }
-    if (total > 0) {
-      const capped = prefillQty != null ? Math.min(Math.ceil(total), prefillQty) : Math.ceil(total);
+    return 0;
+  }
+
+  // Sum of qty allocated to checked orders
+  const totalLinked = useMemo(() => {
+    if (!isLinkedMode) return 0;
+    let sum = 0;
+    for (const id of sourceOrderIds) sum += getLinkedQtyForOrder(id);
+    return sum;
+  }, [sourceOrderIds, sourceOrderQties, planningOrderMap, highlightProductId, allOrders, isLinkedMode]);
+
+  // Surplus = qty_produced - totalLinked (goes to stock automatically)
+  const surplus = Math.max(0, Number(qtyProduced) - totalLinked);
+  // Over-allocation warning
+  const overAllocated = isLinkedMode && totalLinked > Number(qtyProduced);
+
+  // In linked mode: auto-set qtyProduced from sum of linked orders (unless manually edited)
+  useEffect(() => {
+    if (!isLinkedMode || qtyManuallyEdited || sourceOrderIds.size === 0) return;
+    if (totalLinked > 0) {
+      const capped = prefillQty != null ? Math.min(Math.ceil(totalLinked), prefillQty) : Math.ceil(totalLinked);
       setQtyProduced(String(capped));
     }
-  }, [sourceOrderIds, planningOrderMap, highlightProductId, qtyManuallyEdited, prefillQty]);
+  }, [totalLinked, isLinkedMode, qtyManuallyEdited, prefillQty]);
 
-  // Auto-update notes from checked orders
+  // Auto-update notes from checked orders (linked mode only)
   useEffect(() => {
+    if (!isLinkedMode) return;
     if (!highlightProductId && !prefillSourceOrders?.length) return;
     const checked = allOrders.filter((o) => sourceOrderIds.has(o.id));
     if (checked.length > 0) {
       setNotes(`Dla zamówień: ${checked.map((o) => o.order_number ?? o.id).join(', ')}`);
     }
-  }, [sourceOrderIds, highlightProductId, prefillSourceOrders]);
+  }, [sourceOrderIds, highlightProductId, prefillSourceOrders, isLinkedMode]);
 
   const [batchInputs, setBatchInputs] = useState<BatchInputRow[]>(() => {
     if (!prefillRecipeId) return [];
@@ -290,18 +313,22 @@ function OrderForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const totalQty = Number(qtyProduced);
-    // Build source_orders with quantities
-    const sourceOrdersPayload = [...sourceOrderIds].map((id) => {
-      const po = planningOrderMap.get(id);
-      // Use remaining_qty from planning if available; otherwise use the produced qty
-      const qty = po != null ? Math.min(Number(po.remaining_qty), totalQty) : totalQty;
-      return { order: id, quantity: qty };
-    });
+
+    // Build source_orders: use per-order qty from input (or default remaining_qty)
+    const sourceOrdersPayload = isLinkedMode
+      ? [...sourceOrderIds]
+          .map((id) => ({ order: id, quantity: getLinkedQtyForOrder(id) }))
+          .filter((e) => e.quantity > 0)
+      : [];
+
+    // surplus > 0 means some production goes to stock (nadwyżka)
+    const hasStockPortion = !isLinkedMode || sourceOrdersPayload.length === 0 || surplus > 0;
+
     const payload: ProductionOrderCreate = {
       recipe: recipeId,
       date,
       mode,
-      is_stock_production: sourceOrdersPayload.length === 0 ? isStockProduction : false,
+      is_stock_production: hasStockPortion,
       quantity_produced: totalQty,
       source_orders: sourceOrdersPayload.length > 0 ? sourceOrdersPayload : undefined,
       notes,
@@ -383,20 +410,85 @@ function OrderForm({
           onChange={(e) => { setQtyProduced(e.target.value); setQtyManuallyEdited(true); }}
           required
         />
-        {/* Na zapas — tylko gdy ilość > suma zamówień */}
-        {(() => {
-          const total = Number(qtyProduced) || 0;
-          const fromOrders = [...sourceOrderIds].reduce((s, id) => {
-            const po = planningOrderMap.get(id);
-            return s + (po ? Number(po.remaining_qty) : 0);
-          }, 0);
-          const onStock = Math.max(0, total - fromOrders);
-          if (onStock <= 0) return null;
-          return (
-            <p className="pt-0.5 text-xs font-medium text-amber-600">+{n2.format(onStock)} {selectedRecipe?.product_unit} na zapas</p>
-          );
-        })()}
+        {/* Live feedback: linked qty + surplus */}
+        {isLinkedMode && sourceOrderIds.size > 0 && Number(qtyProduced) > 0 && (
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5 pt-0.5">
+            <p className="text-xs text-slate-500">
+              Powiązano: <span className="font-semibold text-slate-700">{n2.format(totalLinked)} {selectedRecipe?.product_unit}</span>
+            </p>
+            {surplus > 0 && (
+              <p className="text-xs font-medium text-amber-600">
+                +{n2.format(surplus)} {selectedRecipe?.product_unit} na magazyn (nadwyżka)
+              </p>
+            )}
+            {overAllocated && (
+              <p className="text-xs font-medium text-red-600">
+                Suma zamówień ({n2.format(totalLinked)}) przekracza ilość produkcji ({qtyProduced}). Zmniejsz ilości.
+              </p>
+            )}
+          </div>
+        )}
+        {/* Stock mode info */}
+        {!isLinkedMode && (
+          <p className="pt-0.5 text-xs text-slate-500">Cała produkcja trafi na magazyn.</p>
+        )}
       </div>
+
+      {/* Zamówienia klientów — only in linked mode */}
+      {isLinkedMode && allOrders.length > 0 && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-muted-foreground">
+              Powiąż z zamówieniami <span className="font-normal text-slate-400">(opcjonalne)</span>
+            </label>
+            {sourceOrderIds.size > 0 && (
+              <button
+                type="button"
+                className="text-xs text-slate-400 hover:text-slate-600"
+                onClick={() => { setSourceOrderIds(new Set()); setSourceOrderQties(new Map()); }}
+              >
+                odznacz wszystkie
+              </button>
+            )}
+          </div>
+          <div className="overflow-hidden rounded-lg border border-slate-200 divide-y divide-slate-100">
+            {allOrders.map((o) => {
+              const po = planningOrderMap.get(o.id);
+              const totalQty = po ? Number(po.remaining_qty) + Number(po.scheduled_qty ?? 0) : undefined;
+              const scheduledQty = po ? Number(po.scheduled_qty ?? 0) : undefined;
+              const checked = sourceOrderIds.has(o.id);
+              return (
+                <SourceOrderRow
+                  key={o.id}
+                  order={o}
+                  checked={checked}
+                  onToggle={() => {
+                    setSourceOrderIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(o.id)) {
+                        next.delete(o.id);
+                        setSourceOrderQties((m) => { const nm = new Map(m); nm.delete(o.id); return nm; });
+                      } else {
+                        next.add(o.id);
+                      }
+                      return next;
+                    });
+                    setQtyManuallyEdited(false); // allow auto-recalc when order checked
+                  }}
+                  highlightProductId={highlightProductId}
+                  scheduledQty={scheduledQty}
+                  totalQty={totalQty ?? (po ? Number(po.remaining_qty) : undefined)}
+                  linkedQty={sourceOrderQties.has(o.id) ? sourceOrderQties.get(o.id) : undefined}
+                  onLinkedQtyChange={(qty) => {
+                    setSourceOrderQties((m) => new Map(m).set(o.id, qty));
+                    setQtyManuallyEdited(false); // allow surplus recalc
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {mode === 'batch' && (
         <div className="space-y-2">
@@ -441,22 +533,6 @@ function OrderForm({
         </div>
       )}
 
-
-      {/* Na zapas toggle — only shown when no source orders are linked */}
-      {sourceOrderIds.size === 0 && !prefillSourceOrders?.length && (
-        <div className="flex items-center gap-2.5">
-          <label className="flex cursor-pointer items-center gap-2.5">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-primary"
-              checked={isStockProduction}
-              onChange={(e) => setIsStockProduction(e.target.checked)}
-            />
-            <span className="text-sm text-slate-700">Produkcja na zapas (bez powiązania z zamówieniem)</span>
-          </label>
-        </div>
-      )}
-
       {/* Notatki — zwinięte domyślnie */}
       <details className="group">
         <summary className="cursor-pointer list-none">
@@ -496,7 +572,7 @@ function OrderForm({
       </div>
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving || !recipeId || !qtyProduced}>
+        <Button type="submit" disabled={saving || !recipeId || !qtyProduced || overAllocated}>
           {saving
             ? 'Zapisywanie…'
             : completeImmediately
@@ -1305,6 +1381,7 @@ export function ProductionOrdersPage() {
   const companyId = user?.current_company ?? '';
   const { data: workflowSettings } = useWorkflowSettingsQuery(companyId || undefined);
   const defaultCompleteImmediately = workflowSettings?.production_complete_immediately ?? false;
+  const productionMode = workflowSettings?.production_mode ?? 'linked';
 
   const { data: ordersData, isLoading: ordersLoading } = useProductionOrdersQuery(page);
   const { data: recipes = [] } = useRecipesQuery();
@@ -1408,21 +1485,37 @@ export function ProductionOrdersPage() {
     setBulkCreating(true);
     try {
       for (const item of selectedItems) {
-        const ordersWithRemaining = item.orders.filter((o) => Number(o.remaining_qty) > 0);
-        if (ordersWithRemaining.length === 0) continue;
         const qty = Number(item.suggested_production_qty);
         if (qty <= 0) continue;
-        await createM.mutateAsync({
-          recipe: item.recipe_id,
-          date: tab === 'today' ? today : format(new Date(), 'yyyy-MM-dd'),
-          mode: 'simple',
-          quantity_produced: Math.ceil(qty),
-          source_orders: ordersWithRemaining.map((o) => ({
-            order: o.order_id,
-            quantity: Number(o.remaining_qty),
-          })),
-          notes: `Dla zamówień: ${ordersWithRemaining.map((o) => o.order_number).join(', ')}`,
-        });
+        const ordersWithRemaining = item.orders.filter((o) => Number(o.remaining_qty) > 0);
+        if (productionMode === 'linked' && ordersWithRemaining.length > 0) {
+          // Linked mode: attach source orders with their remaining_qty
+          await createM.mutateAsync({
+            recipe: item.recipe_id,
+            date: tab === 'today' ? today : format(new Date(), 'yyyy-MM-dd'),
+            mode: 'simple',
+            quantity_produced: Math.ceil(qty),
+            is_stock_production: false,
+            source_orders: ordersWithRemaining.map((o) => ({
+              order: o.order_id,
+              quantity: Number(o.remaining_qty),
+            })),
+            notes: `Dla zamówień: ${ordersWithRemaining.map((o) => o.order_number).join(', ')}`,
+          });
+        } else {
+          // Stock mode: no links
+          await createM.mutateAsync({
+            recipe: item.recipe_id,
+            date: tab === 'today' ? today : format(new Date(), 'yyyy-MM-dd'),
+            mode: 'simple',
+            quantity_produced: Math.ceil(qty),
+            is_stock_production: true,
+            source_orders: [],
+            notes: ordersWithRemaining.length > 0
+              ? `Dla zamówień: ${ordersWithRemaining.map((o) => o.order_number).join(', ')}`
+              : 'Produkcja na zapas',
+          });
+        }
       }
       for (const item of coveredSelectedItems) {
         const qty = coveredCustomQties.get(item.recipe_id) ?? 0;
@@ -1432,6 +1525,7 @@ export function ProductionOrdersPage() {
           date: tab === 'today' ? today : format(new Date(), 'yyyy-MM-dd'),
           mode: 'simple',
           quantity_produced: qty,
+          is_stock_production: true,
           source_orders: [],
           notes: 'Produkcja na zapas',
         });
@@ -1822,6 +1916,7 @@ export function ProductionOrdersPage() {
                 prefillSourceOrders={form.open ? form.prefillSourceOrders : undefined}
                 highlightProductId={form.open ? form.highlightProductId : undefined}
                 defaultCompleteImmediately={defaultCompleteImmediately}
+                productionMode={productionMode}
                 onSave={(d, complete) => void handleCreate(d, complete)}
                 onCancel={() => setForm({ open: false })}
                 saving={createM.isPending}
