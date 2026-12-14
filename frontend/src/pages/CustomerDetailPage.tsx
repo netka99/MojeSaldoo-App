@@ -11,7 +11,9 @@ import {
 } from '@/query/use-customers';
 import { useOrdersByDateQuery } from '@/query/use-orders';
 import { useDeliveryByCustomerQuery } from '@/query/use-delivery';
+import { useWorkflowSettingsQuery } from '@/query/use-companies';
 import { authStorage } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
 import { productService } from '@/services/product.service';
 import { ORDER_STATUS_LABELS_PL } from '@/constants/orderStatusPl';
 import { orderStatusBadgeClassName } from '@/lib/order-utils';
@@ -457,6 +459,40 @@ function CustomerPricesPanel({ customerId }: { customerId: string }) {
   );
 }
 
+/* ── Crates balance card ────────────────────────────────────────── */
+function CratesBalanceCard({ balance }: { balance: number }) {
+  const isPositive = balance > 0;
+  const isNegative = balance < 0;
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+          {/* Box icon */}
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <path d="M21 8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="12" y1="22.08" x2="12" y2="12" strokeLinecap="round" />
+          </svg>
+        </div>
+        <div className="flex-1">
+          <p className="text-sm font-semibold text-slate-900">Opakowania zwrotne</p>
+          <p className="text-xs text-slate-500">Skrzynki w zastawie u klienta</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <span className={cn(
+            'text-lg font-bold tabular-nums',
+            isPositive && 'text-amber-600',
+            isNegative && 'text-red-600',
+            !isPositive && !isNegative && 'text-slate-400',
+          )}>
+            {balance > 0 ? `+${balance}` : balance} szt.
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ── Summary cards ──────────────────────────────────────────────── */
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
@@ -500,6 +536,11 @@ function CustomerDetailContent({ customerId, date }: { customerId: string; date:
 
   // Delivery docs for this customer (for WZ/ZW counts per order row)
   const { data: deliveryDocs = [] } = useDeliveryByCustomerQuery(customerId);
+
+  // Workflow settings — for crates visibility
+  const { user } = useAuth();
+  const companyId = user?.current_company ?? '';
+  const { data: workflowSettings } = useWorkflowSettingsQuery(companyId);
 
   /* ── Derived stats ── */
   const dayTotal = orders.reduce(
@@ -600,6 +641,11 @@ function CustomerDetailContent({ customerId, date }: { customerId: string; date:
                 Utwórz fakturę
               </button>
             </div>
+
+            {/* Crates balance — only when track_crates is enabled */}
+            {workflowSettings?.track_crates && (
+              <CratesBalanceCard balance={customer.crates_balance ?? 0} />
+            )}
 
             {/* Individual pricing */}
             <CustomerPricesPanel customerId={customerId} />

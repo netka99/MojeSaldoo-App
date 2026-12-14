@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
@@ -88,6 +88,12 @@ const PROBLEM_CONFIG: Record<FlowProblem, { label: string; short: string; color:
     short: 'ZW bez FV-KOR',
     color: 'text-purple-700',
     pill: 'bg-purple-100 text-purple-800',
+  },
+  order_overdue: {
+    label: 'Zamówienie przeterminowane',
+    short: 'Zam. zaległe',
+    color: 'text-red-700',
+    pill: 'bg-red-100 text-red-700',
   },
 };
 
@@ -234,6 +240,7 @@ function OrderDetailRow({ row, striped }: { row: FlowOrderDetail; striped: boole
                   </Link>
                   <p className={wz.status === 'draft' ? 'text-xs font-medium text-amber-500' : 'text-xs text-slate-500'}>
                     {WZ_STATUS_PL[wz.status] ?? wz.status}{wz.status === 'draft' ? ' ⚠' : ''}
+                    {wz.issue_date && ` · ${fmtDate(wz.issue_date)}`}
                   </p>
                   {wz.zw?.map((zw) => (
                     <div key={zw.id} className="mt-1">
@@ -256,30 +263,34 @@ function OrderDetailRow({ row, striped }: { row: FlowOrderDetail; striped: boole
             <div className="flex flex-col gap-2">
               {row.invoices.map((inv: FlowInvoiceEntry) => (
                 <div key={inv.id}>
-                  <div className="flex flex-wrap items-center gap-1">
-                    <Link to={`/invoices/${inv.id}`}
-                      className={cn('text-sm font-medium hover:underline',
-                        inv.status === 'overdue' ? 'text-red-600' :
-                        inv.status === 'paid' ? 'text-emerald-700' : 'text-sky-700')}>
-                      {inv.number ?? 'FV'}
-                    </Link>
-                    {inv.cross_period && (
-                      <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700"
-                        title="Ta faktura obejmuje zamówienia spoza wybranego okresu">
-                        spoza okresu
-                      </span>
-                    )}
-                    {inv.corrections.length > 0 && (
-                      <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                        {inv.corrections.length} KOR
-                      </span>
-                    )}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Link to={`/invoices/${inv.id}`} className="text-sm font-medium text-sky-700 hover:underline">
+                          {inv.number ?? 'FV'}
+                        </Link>
+                        {inv.cross_period && (
+                          <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700"
+                            title="Ta faktura obejmuje zamówienia spoza wybranego okresu">
+                            spoza okresu
+                          </span>
+                        )}
+                        {inv.corrections.length > 0 && (
+                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                            {inv.corrections.length} KOR
+                          </span>
+                        )}
+                      </div>
+                      {inv.issue_date && <p className="text-xs text-slate-400">wyst. {fmtDate(inv.issue_date)}</p>}
+                      <p className="text-xs font-medium tabular-nums text-slate-700">{plnFmt(inv.total_gross)}</p>
+                    </div>
+                    <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                      inv.status === 'paid' ? 'bg-emerald-100 text-emerald-700' :
+                      inv.status === 'overdue' ? 'bg-red-100 text-red-700' :
+                      'bg-slate-100 text-slate-500')}>
+                      {INV_STATUS_PL[inv.status] ?? inv.status}
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-500">
-                    {INV_STATUS_PL[inv.status] ?? inv.status}
-                    {inv.due_date && ` · ${fmtDate(inv.due_date)}`}
-                  </p>
-                  <p className="text-xs font-medium tabular-nums text-slate-700">{plnFmt(inv.total_gross)}</p>
                   {inv.corrections.map((kor) => (
                     <div key={kor.id} className="mt-1">
                       <Link to={`/invoices/${kor.id}`} className="text-sm font-medium text-violet-600 hover:underline">
@@ -341,7 +352,7 @@ function ManualInvoiceRow({ inv }: { inv: FlowManualInvoice }) {
         <p className="text-xs text-slate-500">
           {INV_STATUS_PL[inv.status] ?? inv.status}
           {inv.issue_date && ` · ${fmtDate(inv.issue_date)}`}
-          {inv.due_date && ` · termin ${fmtDate(inv.due_date)}`}
+          {inv.due_date && inv.status !== 'paid' && ` · termin ${fmtDate(inv.due_date)}`}
         </p>
         <p className="text-xs font-medium tabular-nums text-slate-700">{plnFmt(inv.total_gross)}</p>
         {inv.lines.length > 0 && (
@@ -432,7 +443,7 @@ function StandaloneInvoiceRow({ inv }: { inv: FlowStandaloneInvoice }) {
         {/* Dates */}
         <div className="hidden shrink-0 text-right sm:block">
           {inv.issue_date && <p className="text-xs text-slate-500">wyst. {fmtDate(inv.issue_date)}</p>}
-          {inv.due_date && <p className={cn('text-xs', inv.overdue ? 'text-red-500 font-medium' : 'text-slate-400')}>termin {fmtDate(inv.due_date)}</p>}
+          {inv.due_date && inv.status !== 'paid' && <p className={cn('text-xs', inv.overdue ? 'text-red-500 font-medium' : 'text-slate-400')}>termin {fmtDate(inv.due_date)}</p>}
         </div>
 
         {/* Amount */}
@@ -562,6 +573,7 @@ function CustomerRow({ row, wzRequired, open, onToggle }: { row: FlowCustomerRow
   const hasProblems = row.problems.length > 0;
   const worstProblem = row.problems.includes('invoice_overdue') ? 'invoice_overdue'
     : row.problems.length > 0 ? row.problems[0]! : null;
+  const isClosed = !hasProblems && !row.has_open_orders;
 
   return (
     <div className={cn(
@@ -574,13 +586,13 @@ function CustomerRow({ row, wzRequired, open, onToggle }: { row: FlowCustomerRow
         onClick={onToggle}
         className="w-full text-left hover:bg-slate-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
       >
-        <div className="grid items-center gap-3 px-4 py-3 md:px-5
+        <div className="grid items-center gap-3 px-4 py-2 md:px-5
           grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(60px,1fr))_auto_auto]">
 
-          {/* Customer name + problems */}
+          {/* Customer name + badges */}
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900">{row.customer_name}</p>
-            <div className="mt-0.5 flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1">
               {row.problems.map((p) => (
                 <span key={p} className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', PROBLEM_CONFIG[p].pill)}>
                   {PROBLEM_CONFIG[p].short}
@@ -591,50 +603,37 @@ function CustomerRow({ row, wzRequired, open, onToggle }: { row: FlowCustomerRow
 
           {/* Zamówienia */}
           <div className="text-center">
-            <p className="text-[11px] text-slate-400 uppercase tracking-wide">Zamówienia</p>
-            <p className="text-base font-bold tabular-nums text-slate-900">{row.orders.total}</p>
-            <p className="text-[11px] tabular-nums text-slate-500">
-              {row.orders.open > 0 && <span className="text-amber-600">{row.orders.open} otwarte</span>}
-              {row.orders.open > 0 && row.orders.cancelled > 0 && ' · '}
-              {row.orders.cancelled > 0 && <span className="text-slate-400">{row.orders.cancelled} anu.</span>}
-              {row.orders.open === 0 && row.orders.cancelled === 0 && <span className="text-emerald-600">{row.orders.invoiced} zafakt.</span>}
-            </p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Zamówienia</p>
+            <div className="flex items-baseline justify-center gap-1.5">
+              <span className="text-base font-bold tabular-nums text-slate-900">{row.orders.total}</span>
+              {row.orders.open > 0 && <span className="text-[10px] tabular-nums text-amber-600">{row.orders.open} otw.</span>}
+              {row.orders.open === 0 && row.orders.invoiced > 0 && <span className="text-[10px] tabular-nums text-emerald-600">{row.orders.invoiced} zafakt.</span>}
+            </div>
           </div>
 
           {/* WZ */}
           <div className="text-center">
-            <p className="text-[11px] text-slate-400 uppercase tracking-wide">WZ</p>
-            <p className={cn('text-base font-bold tabular-nums',
-              row.wz.without_invoice > 0 ? 'text-amber-600' :
-              (row.wz as any).draft > 0 ? 'text-amber-500' : 'text-slate-900')}>
-              {row.wz.total}
-            </p>
-            {row.wz.without_invoice > 0 ? (
-              <p className="text-[11px] tabular-nums text-amber-600">{row.wz.without_invoice} bez FV</p>
-            ) : (row.wz as any).draft > 0 ? (
-              <p className="text-[11px] tabular-nums text-amber-500">{(row.wz as any).draft} szkic ⚠</p>
-            ) : (
-              <p className="text-[11px] text-slate-400">—</p>
-            )}
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">WZ</p>
+            <div className="flex items-baseline justify-center gap-1.5">
+              <span className={cn('text-base font-bold tabular-nums', row.wz.without_invoice > 0 ? 'text-amber-600' : 'text-slate-900')}>{row.wz.total}</span>
+              {row.wz.without_invoice > 0 && <span className="text-[10px] tabular-nums text-amber-600">bez FV</span>}
+              {(row.wz as any).draft > 0 && <span className="text-[10px] tabular-nums text-amber-500">{(row.wz as any).draft} szkic</span>}
+            </div>
           </div>
 
           {/* Faktury */}
           <div className="text-center">
-            <p className="text-[11px] text-slate-400 uppercase tracking-wide">Faktury</p>
-            <p className={cn('text-base font-bold tabular-nums', row.invoices.overdue > 0 ? 'text-red-600' : 'text-slate-900')}>
-              {row.invoices.total}
-            </p>
-            {row.invoices.total > 0 && (
-              <p className="text-[11px] tabular-nums text-slate-600">{plnFmt(row.invoices.total_gross)}</p>
-            )}
-            {row.invoices.overdue > 0 && (
-              <p className="text-[11px] tabular-nums text-red-600">{row.invoices.overdue} zaległa</p>
-            )}
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Faktury</p>
+            <div className="flex items-baseline justify-center gap-1.5">
+              <span className={cn('text-base font-bold tabular-nums', row.invoices.overdue > 0 ? 'text-red-600' : 'text-slate-900')}>{row.invoices.total}</span>
+              {row.invoices.total > 0 && <span className="text-[10px] tabular-nums text-slate-500">{plnFmt(row.invoices.total_gross)}</span>}
+            </div>
+            {row.invoices.overdue > 0 && <p className="text-[10px] tabular-nums text-red-600">{row.invoices.overdue} zaległa</p>}
           </div>
 
           {/* OK icon */}
           <div>
-            {!hasProblems ? <OkIcon /> : worstProblem === 'invoice_overdue' ? <ErrIcon /> : <WarnIcon />}
+            {isClosed ? <OkIcon /> : hasProblems && worstProblem === 'invoice_overdue' ? <ErrIcon /> : hasProblems ? <WarnIcon /> : null}
           </div>
 
           <ChevronDown open={open} />
@@ -657,43 +656,44 @@ function CustomerRow({ row, wzRequired, open, onToggle }: { row: FlowCustomerRow
 }
 
 /* ── Filter pills ──────────────────────────────────────────────── */
-const FILTER_OPTIONS: { key: ProblemKey; label: string }[] = [
+type FilterKey = ProblemKey | 'open' | 'problem';
+const FILTER_OPTIONS: { key: FilterKey; label: string; onlyWzRequired?: boolean; onlyFvKor?: boolean; noInvoice?: boolean }[] = [
   { key: 'all',                   label: 'Wszyscy' },
-  { key: 'delivered_no_invoice',  label: 'Brak faktury' },
+  { key: 'delivered_no_invoice',  label: 'Brak faktury',  noInvoice: true },
   { key: 'wz_no_invoice',         label: 'WZ bez FV' },
-  { key: 'wz_draft',             label: 'WZ szkic' },
+  { key: 'delivered_no_wz',       label: 'Brak WZ',       onlyWzRequired: true },
+  { key: 'wz_draft',              label: 'WZ szkic' },
   { key: 'invoice_overdue',       label: 'Zaległe FV' },
-  { key: 'wz_zw_no_fvkor',        label: 'ZW bez FV-KOR' },
+  { key: 'wz_zw_no_fvkor',        label: 'ZW bez FV-KOR', onlyFvKor: true },
 ];
 
 /* ── Summary bar ───────────────────────────────────────────────── */
-function SummaryBar({ data }: { data: CustomerFlowReport }) {
-  const totalCustomers = data.customers.length;
-  const withProblems   = data.customers.filter((c) => c.problems.length > 0).length;
-  const totalOrders    = data.customers.reduce((s, c) => s + c.orders.total, 0);
-  const totalWz        = data.customers.reduce((s, c) => s + c.wz.total, 0);
-  const totalInvoices  = data.customers.reduce((s, c) => s + c.invoices.total, 0) + (data.standalone_invoices?.length ?? 0);
-  const wzNoInv        = data.customers.reduce((s, c) => s + c.wz.without_invoice, 0);
-  const overdue        = data.customers.reduce((s, c) => s + c.invoices.overdue, 0);
+function SummaryBar({ data, onCardClick }: { data: CustomerFlowReport; onCardClick: (key: 'problem' | 'open' | 'ok') => void }) {
+  const withProblems = data.customers.filter((c) => c.problems.length > 0).length;
+  const withOpenOnly = data.customers.filter((c) => c.has_open_orders && c.problems.length === 0).length;
+  const closedCount  = data.customers.filter((c) => !c.has_open_orders && c.problems.length === 0).length;
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {[
-        { label: 'Klientów', value: totalCustomers, sub: withProblems > 0 ? `${withProblems} z problemem` : 'wszystko ok', subColor: withProblems > 0 ? 'text-amber-600' : 'text-emerald-600' },
-        { label: 'Zamówień', value: totalOrders, sub: null, subColor: '' },
-        { label: 'WZ', value: totalWz, sub: wzNoInv > 0 ? `${wzNoInv} bez faktury` : null, subColor: 'text-amber-600' },
-        { label: 'Faktur', value: totalInvoices, sub: overdue > 0 ? `${overdue} zaległych` : null, subColor: 'text-red-600' },
-        { label: 'Problemów', value: withProblems, sub: null, subColor: '', accent: withProblems > 0 },
-      ].map((s) => (
-        <div key={s.label} className={cn(
-          'rounded-2xl border p-3 md:rounded-3xl',
-          s.accent ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white',
-        )}>
-          <p className="text-[11px] uppercase tracking-wide text-slate-400">{s.label}</p>
-          <p className={cn('mt-0.5 text-2xl font-bold tabular-nums', s.accent ? 'text-amber-700' : 'text-slate-900')}>{s.value}</p>
-          {s.sub && <p className={cn('text-[11px] font-medium', s.subColor)}>{s.sub}</p>}
-        </div>
-      ))}
+    <div className="grid grid-cols-3 gap-3">
+      <button type="button" onClick={() => onCardClick('ok')}
+        className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3 text-left transition-colors hover:bg-emerald-50 md:rounded-3xl">
+        <p className="text-[11px] uppercase tracking-wide text-slate-400">Domknięci</p>
+        <p className="mt-0.5 text-2xl font-bold tabular-nums text-emerald-700">{closedCount}</p>
+        <p className="text-[11px] font-medium text-emerald-600">pełny cykl</p>
+      </button>
+      <button type="button" onClick={() => onCardClick('open')}
+        className="rounded-2xl border border-blue-200 bg-blue-50/40 p-3 text-left transition-colors hover:bg-blue-50 md:rounded-3xl">
+        <p className="text-[11px] uppercase tracking-wide text-slate-400">W toku</p>
+        <p className="mt-0.5 text-2xl font-bold tabular-nums text-blue-700">{withOpenOnly}</p>
+        <p className="text-[11px] font-medium text-blue-500">otwarte zamówienia</p>
+      </button>
+      <button type="button" onClick={() => onCardClick('problem')}
+        className={cn('rounded-2xl border p-3 text-left transition-colors md:rounded-3xl',
+          withProblems > 0 ? 'border-amber-200 bg-amber-50/40 hover:bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50')}>
+        <p className="text-[11px] uppercase tracking-wide text-slate-400">Problemy</p>
+        <p className={cn('mt-0.5 text-2xl font-bold tabular-nums', withProblems > 0 ? 'text-amber-700' : 'text-slate-400')}>{withProblems}</p>
+        {withProblems > 0 && <p className="text-[11px] font-medium text-amber-600">wymaga uwagi</p>}
+      </button>
     </div>
   );
 }
@@ -704,8 +704,47 @@ export function CustomerFlowReportPage() {
   const presets = periodPresets();
   const [dateFrom, setDateFrom] = useState(startOfMonth());
   const [dateTo,   setDateTo]   = useState(endOfMonth());
-  const [filter,   setFilter]   = useState<ProblemKey>('all');
+  const [filter,   setFilter]   = useState<FilterKey>('all');
+  const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false);
+    }
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+
+  function toggleActiveFilter(key: string) {
+    setActiveFilters((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
   const [search,   setSearch]   = useState('');
+
+  const problemsRef = useRef<HTMLDivElement>(null);
+  const openRef     = useRef<HTMLDivElement>(null);
+  const closedRef   = useRef<HTMLDivElement>(null);
+
+  function scrollTo(ref: React.RefObject<HTMLDivElement>) {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function handleCardClick(key: 'problem' | 'open' | 'ok') {
+    setFilter('all');
+    if (key === 'ok') setOkSectionOpen(true);
+    if (key === 'open') setOpenSectionOpen(true);
+    if (key === 'problem') setProblemSectionOpen(true);
+    setTimeout(() => {
+      if (key === 'problem') scrollTo(problemsRef);
+      else if (key === 'open') scrollTo(openRef);
+      else scrollTo(closedRef);
+    }, 80);
+  }
 
   const { data, isLoading, isError } = useQuery<CustomerFlowReport>({
     queryKey: ['report-customer-flow', dateFrom, dateTo],
@@ -714,7 +753,9 @@ export function CustomerFlowReportPage() {
     staleTime: 60 * 1000,
   });
 
-  const [okSectionOpen, setOkSectionOpen] = useState(false);
+  const [okSectionOpen,      setOkSectionOpen]      = useState(false);
+  const [openSectionOpen,    setOpenSectionOpen]    = useState(true);
+  const [problemSectionOpen, setProblemSectionOpen] = useState(true);
   const [openCustomers, setOpenCustomers] = useState<Set<string>>(() => {
     try {
       const saved = sessionStorage.getItem('customer-flow-open');
@@ -731,19 +772,41 @@ export function CustomerFlowReportPage() {
     });
   }
 
-  const { withProblems, okRows } = useMemo(() => {
-    if (!data) return { withProblems: [], okRows: [] };
-    let rows = data.customers;
-    if (filter !== 'all') rows = rows.filter((r) => r.problems.includes(filter as FlowProblem));
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      rows = rows.filter((r) => r.customer_name.toLowerCase().includes(q));
+  const { problemRows, openRows, okRows } = useMemo(() => {
+    if (!data) return { problemRows: [], openRows: [], okRows: [] };
+    const searchQ = search.trim().toLowerCase();
+
+    function matchesActiveFilters(r: typeof data.customers[0]): boolean {
+      if (activeFilters.size === 0) return true;
+      return [...activeFilters].some((f) => {
+        if (f === 'no_invoice') return r.invoices.total === 0;
+        if (f === 'invoice_overdue') return r.invoices.overdue > 0;
+        if (f === 'no_wz') return r.wz.total === 0 && r.orders.total > 0;
+        if (f === 'order_overdue') return r.problems.includes('order_overdue');
+        return r.problems.includes(f as FlowProblem);
+      });
     }
+
+    let rows = data.customers;
+    // card-level filter
+    if (filter === 'open') rows = rows.filter((r) => r.has_open_orders && r.problems.length === 0);
+    else if (filter === 'ok') rows = rows.filter((r) => !r.has_open_orders && r.problems.length === 0);
+    else if (filter === 'problem') rows = rows.filter((r) => r.problems.length > 0);
+
+    // dropdown filters
+    rows = rows.filter(matchesActiveFilters);
+
+    // search
+    if (searchQ) rows = rows.filter((r) => r.customer_name.toLowerCase().includes(searchQ));
+
+    const isClosed = (r: typeof rows[0]) => r.problems.length === 0 && !r.has_open_orders;
+    const allClosed = data.customers.filter((r) => isClosed(r) && matchesActiveFilters(r) && (!searchQ || r.customer_name.toLowerCase().includes(searchQ)));
     return {
-      withProblems: rows.filter((r) => r.problems.length > 0),
-      okRows: filter === 'all' ? (data.customers.filter((r) => r.problems.length === 0 && (!search.trim() || r.customer_name.toLowerCase().includes(search.trim().toLowerCase())))) : [],
+      problemRows: rows.filter((r) => r.problems.length > 0),
+      openRows:    rows.filter((r) => r.has_open_orders && r.problems.length === 0),
+      okRows: (filter === 'all' || filter === 'ok') ? allClosed : [],
     };
-  }, [data, filter, search]);
+  }, [data, filter, search, activeFilters]);
 
   const filterControlClass = 'border-[#D4D2EE] bg-white font-normal text-slate-900 placeholder:text-slate-500 focus:border-primary focus:bg-white';
 
@@ -806,32 +869,56 @@ export function CustomerFlowReportPage() {
 
       {data && (
         <>
-          <SummaryBar data={data} />
+          <SummaryBar data={data} onCardClick={handleCardClick} />
 
-          {/* Filter pills + search */}
+          {/* Filtruj dropdown + search */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap gap-2">
-              {FILTER_OPTIONS.filter((opt) => {
-                if (opt.key === 'wz_zw_no_fvkor') return data.returns_mode === 'fv_kor';
-                if (opt.key === 'delivered_no_invoice') return data.returns_mode === 'fv_kor';
-                return true;
-              }).map((opt) => (
-                <button key={opt.key} type="button"
-                  onClick={() => setFilter(opt.key)}
-                  className={cn(
-                    'rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors',
-                    filter === opt.key
-                      ? 'border-primary bg-primary text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                  )}>
-                  {opt.label}
-                  {opt.key !== 'all' && opt.key !== 'ok' && (
-                    <span className="ml-1.5 tabular-nums">
-                      {data.customers.filter((c) => c.problems.includes(opt.key as FlowProblem)).length}
-                    </span>
+            <div ref={filterRef} className="relative">
+              <button type="button" onClick={() => setFilterOpen((v) => !v)}
+                className={cn('flex items-center gap-2 rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors',
+                  activeFilters.size > 0 ? 'border-primary bg-primary text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')}>
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                  <path d="M3 6h18M6 12h12M9 18h6" strokeLinecap="round" />
+                </svg>
+                Filtruj
+                {activeFilters.size > 0 && <span className="rounded-full bg-white/30 px-1.5 text-xs font-bold">{activeFilters.size}</span>}
+              </button>
+              {filterOpen && (
+                <div className="absolute left-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-apple-md">
+                  <p className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Do działania</p>
+                  {[
+                    { key: 'order_overdue', label: 'Zaległe zamówienia', count: data.customers.filter((c) => c.problems.includes('order_overdue')).length },
+                    { key: 'no_invoice', label: 'Do zafakturowania', count: data.customers.filter((c) => c.invoices.total === 0).length },
+                    { key: 'no_wz', label: 'Bez WZ', count: data.customers.filter((c) => c.wz.total === 0 && c.orders.total > 0).length },
+                    { key: 'invoice_overdue', label: 'Zaległe płatności', count: data.customers.filter((c) => c.invoices.overdue > 0).length },
+                  ].map((opt) => (
+                    <label key={opt.key} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-slate-50">
+                      <input type="checkbox" checked={activeFilters.has(opt.key)} onChange={() => toggleActiveFilter(opt.key)} className="h-4 w-4 rounded accent-primary" />
+                      <span className="flex-1 text-sm text-slate-700">{opt.label}</span>
+                      <span className="text-xs tabular-nums text-slate-400">{opt.count}</span>
+                    </label>
+                  ))}
+                  <p className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Problemy dokumentów</p>
+                  {[
+                    { key: 'wz_draft', label: 'WZ szkic', count: data.customers.filter((c) => c.problems.includes('wz_draft')).length },
+                    ...(data.returns_mode === 'fv_kor' ? [{ key: 'wz_zw_no_fvkor', label: 'ZW bez FV-KOR', count: data.customers.filter((c) => c.problems.includes('wz_zw_no_fvkor')).length }] : []),
+                    ...(data.wz_required ? [{ key: 'delivered_no_wz', label: 'Brak WZ', count: data.customers.filter((c) => c.problems.includes('delivered_no_wz')).length }] : []),
+                  ].map((opt) => (
+                    <label key={opt.key} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-slate-50">
+                      <input type="checkbox" checked={activeFilters.has(opt.key)} onChange={() => toggleActiveFilter(opt.key)} className="h-4 w-4 rounded accent-primary" />
+                      <span className="flex-1 text-sm text-slate-700">{opt.label}</span>
+                      <span className="text-xs tabular-nums text-slate-400">{opt.count}</span>
+                    </label>
+                  ))}
+                  {activeFilters.size > 0 && (
+                    <div className="border-t border-slate-100 px-3 py-2">
+                      <button type="button" onClick={() => setActiveFilters(new Set())} className="text-sm text-slate-500 hover:text-slate-700">
+                        Wyczyść filtry
+                      </button>
+                    </div>
                   )}
-                </button>
-              ))}
+                </div>
+              )}
             </div>
             <div className="relative min-w-0 flex-1">
               <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
@@ -842,42 +929,75 @@ export function CustomerFlowReportPage() {
             </div>
           </div>
 
-          {/* Z problemami */}
-          {withProblems.length === 0 && filter === 'all' ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 px-4 py-5 text-center md:rounded-3xl">
-              <p className="text-sm font-semibold text-emerald-700">Wszyscy klienci domknięci ✓</p>
-              <p className="mt-0.5 text-xs text-emerald-600">Brak niezafakturowanych WZ ani zaległych faktur.</p>
+          {/* Problemy */}
+          <div ref={problemsRef} />
+          {problemRows.length > 0 && (
+            <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white md:rounded-3xl">
+              <button type="button" onClick={() => setProblemSectionOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/60">
+                <div className="flex items-center gap-2">
+                  <WarnIcon />
+                  <span className="text-sm font-medium text-amber-700">
+                    Problemy — {problemRows.length} {problemRows.length === 1 ? 'klient' : problemRows.length < 5 ? 'klienci' : 'klientów'}
+                  </span>
+                </div>
+                <ChevronDown open={problemSectionOpen} />
+              </button>
+              {problemSectionOpen && (
+                <div className="flex flex-col gap-2 border-t border-amber-100 p-3">
+                  {problemRows.map((row) => (
+                    <CustomerRow key={row.customer_id} row={row} wzRequired={data.wz_required} open={openCustomers.has(row.customer_id)} onToggle={() => toggleCustomer(row.customer_id)} />
+                  ))}
+                </div>
+              )}
             </div>
-          ) : withProblems.length === 0 && filter !== 'all' ? (
+          )}
+          {problemRows.length === 0 && filter !== 'all' && filter !== 'ok' && openRows.length === 0 && (
             <p className="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-500 md:rounded-3xl">
               Brak klientów z tym problemem.
             </p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {withProblems.map((row) => (
-                <CustomerRow key={row.customer_id} row={row} wzRequired={data.wz_required} open={openCustomers.has(row.customer_id)} onToggle={() => toggleCustomer(row.customer_id)} />
-              ))}
+          )}
+
+          {/* W toku */}
+          <div ref={openRef} />
+          {openRows.length > 0 && (
+            <div className="overflow-hidden rounded-2xl border border-blue-200 bg-white md:rounded-3xl">
+              <button type="button" onClick={() => setOpenSectionOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/60">
+                <div className="flex items-center gap-2">
+                  <span className="h-4 w-4 rounded-full bg-blue-400" />
+                  <span className="text-sm font-medium text-blue-700">
+                    W toku — {openRows.length} {openRows.length === 1 ? 'klient' : openRows.length < 5 ? 'klienci' : 'klientów'}
+                  </span>
+                </div>
+                <ChevronDown open={openSectionOpen} />
+              </button>
+              {openSectionOpen && (
+                <div className="flex flex-col gap-2 border-t border-blue-100 p-3">
+                  {openRows.map((row) => (
+                    <CustomerRow key={row.customer_id} row={row} wzRequired={data.wz_required} open={openCustomers.has(row.customer_id)} onToggle={() => toggleCustomer(row.customer_id)} />
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Domknięci — zwinięta sekcja */}
-          {filter === 'all' && okRows.length > 0 && (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white md:rounded-3xl">
-              <button
-                type="button"
-                onClick={() => setOkSectionOpen((v) => !v)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-              >
+          {/* Domknięci */}
+          <div ref={closedRef} />
+          {(filter === 'all' || filter === 'ok') && okRows.length > 0 && (
+            <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white md:rounded-3xl">
+              <button type="button" onClick={() => setOkSectionOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/60">
                 <div className="flex items-center gap-2">
                   <OkIcon />
-                  <span className="text-sm font-medium text-slate-700">
+                  <span className="text-sm font-medium text-emerald-700">
                     Domknięci — {okRows.length} {okRows.length === 1 ? 'klient' : okRows.length < 5 ? 'klienci' : 'klientów'}
                   </span>
                 </div>
                 <ChevronDown open={okSectionOpen} />
               </button>
               {okSectionOpen && (
-                <div className="flex flex-col gap-2 border-t border-slate-100 p-3">
+                <div className="flex flex-col gap-2 border-t border-emerald-100 p-3">
                   {okRows.map((row) => (
                     <CustomerRow key={row.customer_id} row={row} wzRequired={data.wz_required} open={openCustomers.has(row.customer_id)} onToggle={() => toggleCustomer(row.customer_id)} />
                   ))}

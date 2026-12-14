@@ -228,8 +228,8 @@ export function useDeleteDeliveryMutation() {
 export function useSaveDeliveryMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, returnItems }: { id: string; returnItems?: PendingReturnItem[] }) =>
-      deliveryService.saveDocument(id, returnItems),
+    mutationFn: ({ id, returnItems, cratesDelivered, cratesReturned }: { id: string; returnItems?: PendingReturnItem[]; cratesDelivered?: number; cratesReturned?: number }) =>
+      deliveryService.saveDocument(id, returnItems, cratesDelivered, cratesReturned),
     onSuccess: (doc: DeliveryDocument) => {
       void queryClient.invalidateQueries({ queryKey: deliveryKeys.all });
       void queryClient.invalidateQueries({ queryKey: deliveryKeys.detail(doc.id) });

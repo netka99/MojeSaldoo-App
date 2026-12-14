@@ -6,6 +6,7 @@ import { CompanySwitcher } from './CompanySwitcher';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { AppNavItemLink, ModuleNavItem, NavGlyph, NavGroup } from './Navigation';
+import { useWorkflowSettingsQuery } from '@/query/use-companies';
 
 function NavSectionSprzedaz() {
   const customersEnabled = useModuleGuard('customers');
@@ -37,6 +38,11 @@ function NavSectionSprzedaz() {
         {canOrders && (
           <ModuleNavItem module="orders" to="/orders/list" icon={<NavGlyph name="list" />}>
             Lista zamówień
+          </ModuleNavItem>
+        )}
+        {canOrders && (
+          <ModuleNavItem module="reporting" to="/reports/shop-reconciliation" icon={<NavGlyph name="list" />}>
+            Raport dzienny
           </ModuleNavItem>
         )}
         {canOrders && (
@@ -75,6 +81,9 @@ function NavSectionMagazyn() {
   const canInventory = usePermission('can_manage_inventory');
   const canRW = usePermission('can_manage_stock_moves');
   const canDelivery = usePermission('can_manage_delivery');
+  const { user } = useAuth();
+  const { data: workflowSettings } = useWorkflowSettingsQuery(user?.current_company ?? undefined);
+  const trackCrates = workflowSettings?.track_crates ?? false;
   const hasWZ = deliveryEnabled && canDelivery;
   const hasRW = warehousesEnabled && canRW;
   const hasDocuments = hasWZ || hasRW;
@@ -116,6 +125,11 @@ function NavSectionMagazyn() {
         {hasMultipleDocSections && hasRW && (
           <AppNavItemLink to="/documents/rw" className="pl-7 text-muted-foreground" icon={<NavGlyph name="layers" />}>
             Ruchy (RW/MM)
+          </AppNavItemLink>
+        )}
+        {hasWZ && trackCrates && (
+          <AppNavItemLink to="/reports/crates" icon={<NavGlyph name="box" />}>
+            Skrzynki zwrotne
           </AppNavItemLink>
         )}
         {canWarehouses && (

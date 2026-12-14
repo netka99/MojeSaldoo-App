@@ -161,6 +161,7 @@ def _create_demo_company_for_user_inner(user) -> None:
     wf = get_workflow_settings(company)
     wf.order_dates_enabled = True
     wf.production_complete_immediately = True
+    wf.track_crates = True
     wf.save()
 
     # ------------------------------------------------------------------
@@ -557,6 +558,13 @@ def _create_demo_company_for_user_inner(user) -> None:
         [(rogal, 80, "1.20"), (drozdzowka, 60, "2.00")],
         production_date=wk_tue, shipment_date=wk_wed,
     )
+    # Second order same day for Kawiarnia — same products, extra delivery
+    order_wed_kaw2 = _make_order(
+        kawiarnia, wk_tue, wk_wed,
+        Order.STATUS_DELIVERED,
+        [(rogal, 40, "1.20"), (drozdzowka, 20, "2.00")],
+        production_date=wk_tue, shipment_date=wk_wed,
+    )
     order_wed_przed = _make_order(
         przedszkole, wk_tue - timedelta(days=1), wk_wed,
         Order.STATUS_DELIVERED,
@@ -672,11 +680,18 @@ def _create_demo_company_for_user_inner(user) -> None:
             issue_date=issue_date,
             order=order,
             from_warehouse=wh_main,
+            to_customer=order.customer if order else None,
         )
         for product, qty in items:
+            # Link DeliveryItem to the matching OrderItem so the report can join them
+            order_item = None
+            if order:
+                from apps.orders.models import OrderItem as OI
+                order_item = OI.objects.filter(order=order, product=product).first()
             DeliveryItem.objects.create(
                 delivery_document=wz, product=product,
                 quantity_planned=Decimal(str(qty)),
+                order_item=order_item,
             )
         return wz
 
@@ -835,7 +850,9 @@ def _create_demo_company_for_user_inner(user) -> None:
         inv.save(update_fields=["subtotal_net", "subtotal_gross", "vat_amount", "total_gross"])
         if order is not None:
             from apps.orders.models import Order as OrderModel
+            from apps.invoices.models import InvoiceOrder
             OrderModel.objects.filter(pk=order.pk).update(status=OrderModel.STATUS_INVOICED)
+            InvoiceOrder.objects.get_or_create(invoice=inv, order=order)
         return inv
 
     # Historical invoices — m1

@@ -195,6 +195,7 @@ def _serialize_invoice(inv, date_from=None, date_to=None) -> dict:
         'id': str(inv.uuid),
         'number': inv.invoice_number,
         'status': inv.status,
+        'issue_date': str(inv.issue_date) if inv.issue_date else None,
         'due_date': str(inv.due_date) if inv.due_date else None,
         'total_gross': str(inv.total_gross or 0),
         'corrections': corrections,
@@ -395,7 +396,14 @@ def build_customer_flow(company, date_from, date_to):
         )
         inv_gross = sum((inv.total_gross or Decimal('0')) for inv in order_invoices)
 
+        has_open_orders = any(o.status in _OPEN_ORDER for o in orders)
+
         problems = set()
+        # Overdue open order: delivery_date has passed but order still open
+        for o in orders:
+            if o.status in _OPEN_ORDER and o.delivery_date < today:
+                problems.add('order_overdue')
+                break
         if wz_required:
             for o in orders:
                 if o.status in ('delivered', 'invoiced') and not getattr(o, 'wz_docs', []):
@@ -454,7 +462,10 @@ def build_customer_flow(company, date_from, date_to):
             # row-level problem flag
             row_ok = True
             row_problem = None
-            if o.status == 'delivered' and not inv_deduped:
+            if o.status in _OPEN_ORDER and o.delivery_date < today:
+                row_ok = False
+                row_problem = 'order_overdue'
+            elif o.status == 'delivered' and not inv_deduped:
                 row_ok = False
                 row_problem = 'delivered_no_invoice'
             elif wz_required and o.status in ('delivered', 'invoiced') and not wz_list:
@@ -488,6 +499,7 @@ def build_customer_flow(company, date_from, date_to):
                         'id': str(w.uuid),
                         'number': w.document_number,
                         'status': w.status,
+                        'issue_date': str(w.issue_date) if w.issue_date else None,
                         'zw': [
                             {'id': str(z.uuid), 'number': z.document_number}
                             for z in getattr(w, 'zw_docs', [])
@@ -555,6 +567,7 @@ def build_customer_flow(company, date_from, date_to):
                 'overdue': inv_overdue,
                 'total_gross': str(inv_gross),
             },
+            'has_open_orders': has_open_orders,
             'problems': sorted(problems),
             'orders_detail': orders_detail,
             'manual_invoices': [],  # kept for compat, data moved to top-level standalone_invoices

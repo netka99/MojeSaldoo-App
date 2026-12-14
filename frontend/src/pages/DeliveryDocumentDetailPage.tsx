@@ -909,7 +909,13 @@ export function DeliveryDocumentDetailPage() {
   const [showDeliveryCompleteBanner, setShowDeliveryCompleteBanner] = useState(false);
   const [showCancelPzConfirm, setShowCancelPzConfirm] = useState(false);
   const [showKorForm, setShowKorForm] = useState(false);
+  const [showCratesEdit, setShowCratesEdit] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
+
+  /* ── Crates (returnable packaging) ─────────────────────────── */
+  const trackCrates = workflowSettings?.track_crates ?? false;
+  const [cratesDelivered, setCratesDelivered] = useState(0);
+  const [cratesReturned, setCratesReturned] = useState(0);
 
   /* ── Pending returns (collected before saving WZ) ───────────── */
   const [pendingReturns, setPendingReturns] = useState<PendingReturnItem[]>([]);
@@ -927,6 +933,8 @@ export function DeliveryDocumentDetailPage() {
   const [editQtys, setEditQtys] = useState<Record<string, number>>({});
   const [editExpiries, setEditExpiries] = useState<Record<string, string>>({});
   const [zwItemEdits, setZwItemEdits] = useState<ZWItemEditsMap>({});
+  const [editCratesDelivered, setEditCratesDelivered] = useState(0);
+  const [editCratesReturned, setEditCratesReturned] = useState(0);
 
   const enterEditMode = useCallback(() => {
     if (!doc) return;
@@ -950,6 +958,8 @@ export function DeliveryDocumentDetailPage() {
       }
     }
     setZwItemEdits(zwEdits);
+    setEditCratesDelivered(doc.crates_delivered ?? 0);
+    setEditCratesReturned(doc.crates_returned ?? 0);
     setIsEditing(true);
     setActionError(null);
   }, [doc]);
@@ -993,6 +1003,16 @@ export function DeliveryDocumentDetailPage() {
           })),
         },
       });
+      // For WZ: patch crates if changed
+      if (doc.document_type === 'WZ' && trackCrates && (
+        editCratesDelivered !== (doc.crates_delivered ?? 0) ||
+        editCratesReturned !== (doc.crates_returned ?? 0)
+      )) {
+        await patchM.mutateAsync({ id, data: {
+          crates_delivered: editCratesDelivered,
+          crates_returned: editCratesReturned,
+        }});
+      }
       // For PZ: also save notes, external doc number, and supplier if changed
       if (isPZ && (
         headerDraft.notes !== (doc.notes ?? '') ||
@@ -1035,6 +1055,8 @@ export function DeliveryDocumentDetailPage() {
       from_warehouse_id: doc.from_warehouse_id ? String(doc.from_warehouse_id) : '',
       from_supplier_id: doc.from_supplier_id ? String(doc.from_supplier_id) : '',
     });
+    setCratesDelivered(doc.crates_delivered ?? 0);
+    setCratesReturned(doc.crates_returned ?? 0);
   }, [doc]);
 
   if (!authStorage.getAccessToken()) {
@@ -1046,7 +1068,12 @@ export function DeliveryDocumentDetailPage() {
   const onSave = async () => {
     setActionError(null);
     try {
-      await saveM.mutateAsync({ id, returnItems: pendingReturns.length > 0 ? pendingReturns : undefined });
+      await saveM.mutateAsync({
+        id,
+        returnItems: pendingReturns.length > 0 ? pendingReturns : undefined,
+        cratesDelivered: cratesDelivered || undefined,
+        cratesReturned: cratesReturned || undefined,
+      });
       setPendingReturns([]);
     }
     catch (e) { setActionError(errMsg(e)); }
@@ -1793,9 +1820,118 @@ export function DeliveryDocumentDetailPage() {
                   </Button>
                 )}
 
+                {/* ── Opakowania zwrotne — read-only dla WZ w toku, edytowalne przy "Zakończ" ── */}
+                {trackCrates && doc.document_type === 'WZ' && (doc.status === 'draft' || doc.status === 'saved' || doc.status === 'in_transit') && (
+                  <div className="w-full rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-semibold text-slate-900">Opakowania zwrotne</p>
+                      <div className="flex items-center gap-2">
+                        {showCratesEdit && (doc.status === 'saved' || doc.status === 'in_transit') && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCratesDelivered(doc.crates_delivered ?? 0);
+                                setCratesReturned(doc.crates_returned ?? 0);
+                                setShowCratesEdit(false);
+                              }}
+                              className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                            >
+                              Anuluj
+                            </button>
+                            <button
+                              type="button"
+                              disabled={patchM.isPending}
+                              onClick={async () => {
+                                try {
+                                  await patchM.mutateAsync({
+                                    id,
+                                    data: {
+                                      crates_delivered: cratesDelivered,
+                                      crates_returned: cratesReturned,
+                                    },
+                                  });
+                                  setShowCratesEdit(false);
+                                } catch (e) { setActionError(errMsg(e)); }
+                              }}
+                              className="rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                            >
+                              {patchM.isPending ? 'Zapisywanie…' : 'Zapisz'}
+                            </button>
+                          </>
+                        )}
+                        {!showCratesEdit && (doc.status === 'saved' || doc.status === 'in_transit') && (
+                          <button
+                            type="button"
+                            onClick={() => setShowCratesEdit(true)}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-500 hover:bg-primary/10 hover:text-primary transition-colors"
+                            title="Edytuj skrzynki"
+                          >
+                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" strokeLinecap="round" strokeLinejoin="round"/>
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {showCratesEdit || doc.status === 'draft' ? (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-slate-800">Wydano skrzynek</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={cratesDelivered || ''}
+                            onChange={(e) => setCratesDelivered(Math.max(0, parseInt(e.target.value) || 0))}
+                            placeholder="0"
+                            className="field-ios w-full"
+                            autoFocus={showCratesEdit}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-slate-800">Odebrano skrzynek</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={cratesReturned || ''}
+                            onChange={(e) => setCratesReturned(Math.max(0, parseInt(e.target.value) || 0))}
+                            placeholder="0"
+                            className="field-ios w-full"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <p className="mb-1 text-xs text-slate-500">Wydano skrzynek</p>
+                          <p className="text-sm font-semibold text-slate-900">{cratesDelivered} szt.</p>
+                        </div>
+                        <div>
+                          <p className="mb-1 text-xs text-slate-500">Odebrano skrzynek</p>
+                          <p className="text-sm font-semibold text-slate-900">{cratesReturned} szt.</p>
+                        </div>
+                      </div>
+                    )}
+                    {(cratesDelivered > 0 || cratesReturned > 0) && (
+                      <p className="text-xs text-slate-500">
+                        Zmiana salda:{' '}
+                        <span className={cn('font-semibold', (cratesDelivered - cratesReturned) >= 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                          {cratesDelivered - cratesReturned >= 0 ? '+' : ''}{cratesDelivered - cratesReturned} szt.
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* ── WZ/MM/ZW workflow ── */}
                 {!isPZ && doc.status === 'draft' && (
-                  <Button type="button" onClick={() => void onSave()} disabled={workflowBusy || locked} id="delivery-action-save">
+                  <Button
+                    type="button"
+                    onClick={() => void onSave()}
+                    disabled={workflowBusy || locked}
+                    id="delivery-action-save"
+                  >
                     {saveM.isPending ? 'Zapisywanie…' : 'Zapisz WZ'}
                   </Button>
                 )}
@@ -1803,10 +1939,14 @@ export function DeliveryDocumentDetailPage() {
                   <Button
                     type="button"
                     onClick={async () => {
+                      setShowCratesEdit(false);
                       setActionError(null);
                       try {
                         if (doc.status === 'saved') await startM.mutateAsync(id);
-                        await completeM.mutateAsync({ id, data: {} });
+                        await completeM.mutateAsync({ id, data: {
+                          crates_delivered: cratesDelivered || undefined,
+                          crates_returned: cratesReturned || undefined,
+                        } });
                         setShowDeliveryCompleteBanner(true);
                       } catch (e) { setActionError(errMsg(e)); }
                     }}
@@ -1830,6 +1970,66 @@ export function DeliveryDocumentDetailPage() {
                   </Button>
                 )}
               </div>
+            )}
+
+            {/* ── Opakowania zwrotne (skrzynki) — WZ only ── */}
+            {trackCrates && doc.document_type === 'WZ' && (
+              <>
+                {/* Editable in edit mode */}
+                {isEditing && (
+                  <div className="w-full rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                    <p className="text-sm font-semibold text-slate-900">Opakowania zwrotne</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-slate-800">Wydano skrzynek</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editCratesDelivered || ''}
+                          onChange={(e) => setEditCratesDelivered(Math.max(0, parseInt(e.target.value) || 0))}
+                          placeholder="0"
+                          className="field-ios w-full"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-slate-800">Odebrano skrzynek</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editCratesReturned || ''}
+                          onChange={(e) => setEditCratesReturned(Math.max(0, parseInt(e.target.value) || 0))}
+                          placeholder="0"
+                          className="field-ios w-full"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {/* Read-only when delivered and not editing */}
+                {!isEditing && doc.status === 'delivered' && (
+                  <div className="w-full rounded-xl border border-slate-200 bg-white p-4">
+                    <p className="mb-3 text-sm font-semibold text-slate-900">Opakowania zwrotne</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="mb-1 text-xs text-slate-500">Wydano skrzynek</p>
+                        <p className="text-sm font-semibold text-slate-900">{doc.crates_delivered ?? 0} szt.</p>
+                      </div>
+                      <div>
+                        <p className="mb-1 text-xs text-slate-500">Odebrano skrzynek</p>
+                        <p className="text-sm font-semibold text-slate-900">{doc.crates_returned ?? 0} szt.</p>
+                      </div>
+                    </div>
+                    {((doc.crates_delivered ?? 0) !== 0 || (doc.crates_returned ?? 0) !== 0) && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Zmiana salda:{' '}
+                        <span className={cn('font-semibold', ((doc.crates_delivered ?? 0) - (doc.crates_returned ?? 0)) >= 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                          {(doc.crates_delivered ?? 0) - (doc.crates_returned ?? 0) >= 0 ? '+' : ''}{(doc.crates_delivered ?? 0) - (doc.crates_returned ?? 0)} szt.
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
             )}
 
             {/* ── PZ-KOR correction form ── */}

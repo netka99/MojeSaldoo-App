@@ -172,6 +172,14 @@ class DeliveryDocument(models.Model):
     )
     has_returns = models.BooleanField(default=False)
     returns_notes = models.TextField(blank=True, default="")
+    crates_delivered = models.IntegerField(
+        default=0,
+        help_text="Liczba skrzynek wydanych klientowi przy tej dostawie (WZ).",
+    )
+    crates_returned = models.IntegerField(
+        default=0,
+        help_text="Liczba skrzynek odebranych od klienta przy tej dostawie (WZ).",
+    )
     driver_name = models.CharField(max_length=255, blank=True, default="")
     receiver_name = models.CharField(max_length=255, blank=True, default="")
     delivered_at = models.DateTimeField(null=True, blank=True)

@@ -386,7 +386,9 @@ export type FlowProblem =
   | 'wz_no_invoice'
   | 'wz_draft'
   | 'invoice_overdue'
-  | 'wz_zw_no_fvkor';
+  | 'wz_zw_no_fvkor'
+  | 'order_overdue';
+
 
 export type FlowZwDoc = { id: string; number: string | null };
 
@@ -394,6 +396,7 @@ export type FlowWzEntry = {
   id: string;
   number: string | null;
   status: string;
+  issue_date: string | null;
   zw: FlowZwDoc[];
 };
 
@@ -421,6 +424,7 @@ export type FlowInvoiceEntry = {
   id: string;
   number: string | null;
   status: string;
+  issue_date: string | null;
   due_date: string | null;
   total_gross: string;
   corrections: FlowInvoiceCorrection[];
@@ -469,6 +473,7 @@ export type FlowCustomerRow = {
   orders: { total: number; open: number; invoiced: number; cancelled: number };
   wz: { total: number; without_invoice: number };
   invoices: { total: number; overdue: number; total_gross: string };
+  has_open_orders: boolean;
   problems: FlowProblem[];
   orders_detail: FlowOrderDetail[];
   manual_invoices: FlowManualInvoice[];
@@ -505,4 +510,42 @@ export type CustomerFlowReport = {
   returns_mode: string;
   customers: FlowCustomerRow[];
   standalone_invoices: FlowStandaloneInvoice[];
+};
+
+export type ShopReconDay = {
+  date: string;
+  order_qty: string;
+  order_gross: string;
+  order_net: string;
+  wz_qty: string;
+  wz_gross: string;
+  wz_net: string;
+  return_qty: string;
+  return_gross: string;
+  return_net: string;
+  net_qty: string;
+  net_gross: string;
+  net_net: string;
+  invoice_numbers: string[];
+  invoice_uuids: Record<string, string>;
+  inv_qty: string;
+  inv_gross: string;
+  inv_net: string;
+  order_docs: Record<string, { uuid: string; qty: string; gross: string; net: string }>;
+  wz_docs: Record<string, { uuid: string; qty: string; gross: string; net: string }>;
+  inv_docs: Record<string, { uuid: string; qty: string; gross: string; net: string }>;
+};
+
+export type ShopReconProduct = {
+  product_id: string;
+  product_name: string;
+  unit: string;
+  days: ShopReconDay[];
+  totals: Omit<ShopReconDay, 'date'>;
+};
+
+export type ShopReconCustomer = {
+  customer_id: string;
+  customer_name: string;
+  products: ShopReconProduct[];
 };

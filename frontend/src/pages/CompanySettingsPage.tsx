@@ -328,7 +328,7 @@ function WorkflowSettingsSection({ companyId, canEdit }: WorkflowSettingsSection
   const updateMutation = useUpdateWorkflowSettingsMutation(companyId);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  type WorkflowField = 'orders_required' | 'wz_required_before_invoice' | 'auto_wz_on_order' | 'auto_deliver_wz' | 'production_complete_immediately' | 'order_dates_enabled';
+  type WorkflowField = 'orders_required' | 'wz_required_before_invoice' | 'auto_wz_on_order' | 'auto_deliver_wz' | 'production_complete_immediately' | 'order_dates_enabled' | 'track_crates';
 
   const toggle = async (field: WorkflowField, next: boolean) => {
     if (!canEdit) return;
@@ -381,6 +381,12 @@ function WorkflowSettingsSection({ companyId, canEdit }: WorkflowSettingsSection
       title: 'Daty planowania na zamówieniu',
       description:
         'Gdy włączone, każde zamówienie ma dodatkowe pola dat w sekcji "Planowanie":\n• Data produkcji — kiedy zacząć produkować\n• Data wysyłki — kiedy wystawić WZ i wysłać\nPrzydatne gdy produkcja trwa kilka dni lub wysyłka jest inna niż data dostawy do klienta. Dla piekarni z dostawą następnego dnia można zostawić wyłączone.',
+    },
+    {
+      field: 'track_crates',
+      title: 'Ewidencja skrzynek zwrotnych',
+      description:
+        'Gdy włączone, na dokumentach WZ pojawia się sekcja "Opakowania zwrotne" z polami: wydano / odebrano skrzynek. Saldo skrzynek widoczne jest na karcie klienta. Przydatne dla piekarni i dostawców rozliczających fizyczne skrzynki w zastawie u klientów.',
     },
   ];
 

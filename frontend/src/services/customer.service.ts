@@ -48,6 +48,17 @@ export const customerService = {
   partialUpdateItem: (id: string, body: Partial<CustomerWrite>) =>
     api.patch<Customer>(`/customers/${id}/`, body),
 
+  fetchCratesReport: (nonzero?: boolean) =>
+    api.get<{ results: { id: string; name: string; crates_balance: number }[] }>(
+      '/customers/crates-report/',
+      { params: nonzero ? { nonzero: '1' } : undefined },
+    ),
+
+  fetchCratesMovements: (customerId: string) =>
+    api.get<{ results: { id: string; document_number: string | null; issue_date: string; crates_delivered: number; crates_returned: number; delta: number }[] }>(
+      `/customers/${customerId}/crates-movements/`,
+    ),
+
   uploadImage: (id: string, file: File) => {
     const form = new FormData();
     form.append('image', file);

@@ -20,6 +20,7 @@ export interface Customer {
   is_active: boolean;
   is_individual: boolean;
   image_url: string | null;
+  crates_balance: number;
   // KSeF / FA-3 Podmiot2 flags
   is_jst: boolean;
   is_gv_member: boolean;

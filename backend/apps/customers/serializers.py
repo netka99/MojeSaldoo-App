@@ -53,10 +53,11 @@ class CustomerSerializer(UUIDModelSerializer):
             "podmiot3_postal_code",
             "podmiot3_country",
             "image_url",
+            "crates_balance",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["user", "company", "created_at", "updated_at"]
+        read_only_fields = ["user", "company", "crates_balance", "created_at", "updated_at"]
 
     def validate_nip(self, value):
         if not value:

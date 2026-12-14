@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { ORDER_STATUS_LABELS_PL } from '@/constants/orderStatusPl';
 import { isOrderCancellableStatus } from '@/lib/order-status-history';
 import { orderStatusBadgeClassName } from '@/lib/order-utils';
-import { useDeliveryByOrderQuery, useGenerateDeliveryForOrderMutation, useSyncWzFromOrderMutation } from '@/query/use-delivery';
+import { useDeliveryByOrderQuery, useGenerateDeliveryForOrderMutation, usePatchDeliveryMutation, useSyncWzFromOrderMutation } from '@/query/use-delivery';
 import {
   useApplyWzCorrectionMutation,
   useCancelOrderMutation,
@@ -605,12 +605,14 @@ export function OrderDetailPage() {
   const companyId = user?.current_company ?? '';
   const { data: workflowSettings } = useWorkflowSettingsQuery(companyId || undefined);
   const orderDatesEnabled = workflowSettings?.order_dates_enabled ?? false;
+  const trackCrates = workflowSettings?.track_crates ?? false;
   const { data: order, isLoading, isError, error, refetch } = useOrderQuery(id, Boolean(id));
   const confirmM = useConfirmOrderMutation();
   const cancelM = useCancelOrderMutation();
   const deleteM = useDeleteOrderMutation();
   const unblockM = useUnblockOrderMutation();
   const generateWzM = useGenerateDeliveryForOrderMutation();
+  const patchDeliveryM = usePatchDeliveryMutation();
   const syncWzM = useSyncWzFromOrderMutation();
   const updateM = useUpdateOrderMutation();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -619,6 +621,8 @@ export function OrderDetailPage() {
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [showWzConfirmDialog, setShowWzConfirmDialog] = useState(false);
   const [wzCreated, setWzCreated] = useState<{ number: string; id: string } | null>(null);
+  const [wzCratesDelivered, setWzCratesDelivered] = useState(0);
+  const [wzCratesReturned, setWzCratesReturned] = useState(0);
 
   const isDraft = order?.status === 'draft';
   const canEdit =
@@ -775,6 +779,14 @@ export function OrderDetailPage() {
     setShowWzConfirmDialog(false);
     try {
       const doc = await generateWzM.mutateAsync({ orderId: id!, issueDate });
+      if (trackCrates && (wzCratesDelivered > 0 || wzCratesReturned > 0)) {
+        await patchDeliveryM.mutateAsync({
+          id: doc.id,
+          data: { crates_delivered: wzCratesDelivered, crates_returned: wzCratesReturned },
+        });
+      }
+      setWzCratesDelivered(0);
+      setWzCratesReturned(0);
       setWzDatePicker(null);
       setWzCreated({ number: doc.document_number ?? 'WZ', id: doc.id });
     } catch (e) { setActionError(errMsg(e)); }
@@ -1122,7 +1134,7 @@ export function OrderDetailPage() {
                       <motion.button
                         whileTap={{ scale: 0.98 }}
                         type="button"
-                        onClick={() => setShowWzConfirmDialog(true)}
+                        onClick={() => { setWzCratesDelivered(0); setWzCratesReturned(0); setShowWzConfirmDialog(true); }}
                         disabled={generateWzM.isPending}
                         className="w-1/3 shrink-0 rounded-xl bg-primary py-3 text-[13px] font-semibold text-primary-foreground disabled:opacity-60"
                       >
@@ -1252,6 +1264,32 @@ export function OrderDetailPage() {
                 )}
                 .
               </p>
+              {trackCrates && (
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-800">Wydano skrzynek</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={wzCratesDelivered || ''}
+                      onChange={(e) => setWzCratesDelivered(Math.max(0, parseInt(e.target.value) || 0))}
+                      placeholder="0"
+                      className="field-ios w-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-800">Odebrano skrzynek</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={wzCratesReturned || ''}
+                      onChange={(e) => setWzCratesReturned(Math.max(0, parseInt(e.target.value) || 0))}
+                      placeholder="0"
+                      className="field-ios w-full"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
             <div className="flex flex-col gap-1 p-3">
               <button

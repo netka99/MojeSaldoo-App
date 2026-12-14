@@ -103,6 +103,11 @@ class Customer(models.Model):
         help_text="Square JPEG thumbnail (128 × 128 px).",
     )
 
+    crates_balance = models.IntegerField(
+        default=0,
+        help_text="Saldo skrzynek zwrotnych u klienta. Wartość dodatnia = skrzynki są u klienta.",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

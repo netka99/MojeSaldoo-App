@@ -36,6 +36,7 @@ from .serializers import (
     WzKorSerializer,
 )
 from .services import (
+    _apply_crates_balance,
     _deduct_fifo_batches,
     apply_delivery_document_line_updates,
     apply_pz_receipt,
@@ -225,6 +226,34 @@ class DeliveryDocumentViewSet(viewsets.ModelViewSet):
             company=self.request.user.current_company,
             user=self.request.user,
         )
+
+    def perform_update(self, serializer):
+        """On PATCH of a delivered WZ, reconcile crates balance if crates fields changed."""
+        doc = serializer.instance
+        old_delivered = doc.crates_delivered
+        old_returned = doc.crates_returned
+        serializer.save()
+        doc.refresh_from_db(fields=["crates_delivered", "crates_returned"])
+        if (
+            doc.document_type == DeliveryDocument.DOC_TYPE_WZ
+            and doc.status == DeliveryDocument.STATUS_DELIVERED
+            and (doc.crates_delivered != old_delivered or doc.crates_returned != old_returned)
+        ):
+            old_delta = old_delivered - old_returned
+            new_delta = doc.crates_delivered - doc.crates_returned
+            correction = new_delta - old_delta
+            if correction != 0:
+                from apps.customers.models import Customer as CustomerModel
+                import django.db.models as django_models
+                customer = None
+                if doc.to_customer_id:
+                    customer = doc.to_customer
+                elif doc.order_id and doc.order and doc.order.customer_id:
+                    customer = doc.order.customer
+                if customer:
+                    CustomerModel.objects.filter(pk=customer.pk).update(
+                        crates_balance=django_models.F("crates_balance") + correction
+                    )
 
     @action(detail=False, methods=["post"], url_path="create-standalone")
     def create_standalone(self, request):
@@ -419,17 +448,21 @@ class DeliveryDocumentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Parse optional return items
+        # Parse optional return items and crates
         return_items = []
+        crates_delivered_val = 0
+        crates_returned_val = 0
         if request.data:
             ser = SaveWithReturnsSerializer(data=request.data)
             ser.is_valid(raise_exception=True)
             return_items = ser.validated_data.get("return_items") or []
+            crates_delivered_val = ser.validated_data.get("crates_delivered", 0) or 0
+            crates_returned_val = ser.validated_data.get("crates_returned", 0) or 0
 
         with transaction.atomic():
             doc = (
                 DeliveryDocument.objects.select_for_update(of=("self",))
-                .select_related("company", "from_warehouse", "to_customer")
+                .select_related("company", "from_warehouse", "to_customer", "order__customer")
                 .get(pk=doc.pk)
             )
             if doc.status != DeliveryDocument.STATUS_DRAFT:
@@ -460,9 +493,21 @@ class DeliveryDocumentViewSet(viewsets.ModelViewSet):
             from apps.users.models import get_workflow_settings
             wf = get_workflow_settings(doc.company)
             if wf.auto_deliver_wz:
+                crates_update_fields = []
+                if crates_delivered_val:
+                    doc.crates_delivered = crates_delivered_val
+                    crates_update_fields.append("crates_delivered")
+                if crates_returned_val:
+                    doc.crates_returned = crates_returned_val
+                    crates_update_fields.append("crates_returned")
                 doc.status = DeliveryDocument.STATUS_DELIVERED
                 doc.delivered_at = timezone.now()
-                doc.save(update_fields=["status", "delivered_at", "updated_at"])
+                doc.save(update_fields=["status", "delivered_at", "updated_at"] + crates_update_fields)
+
+                # Update crates balance for the customer
+                if doc.document_type == DeliveryDocument.DOC_TYPE_WZ:
+                    _apply_crates_balance(doc)
+
                 if doc.order_id:
                     order = Order.objects.select_for_update().get(pk=doc.order_id)
                     lines = list(order.items.all())
@@ -1407,6 +1452,13 @@ class DeliveryDocumentViewSet(viewsets.ModelViewSet):
                 doc.has_returns = bool(data["has_returns"])
             else:
                 doc.has_returns = any_return
+            crates_update_fields = []
+            if data.get("crates_delivered") is not None:
+                doc.crates_delivered = int(data["crates_delivered"])
+                crates_update_fields.append("crates_delivered")
+            if data.get("crates_returned") is not None:
+                doc.crates_returned = int(data["crates_returned"])
+                crates_update_fields.append("crates_returned")
             doc.save(
                 update_fields=[
                     "status",
@@ -1416,8 +1468,12 @@ class DeliveryDocumentViewSet(viewsets.ModelViewSet):
                     "returns_notes",
                     "has_returns",
                     "updated_at",
-                ]
+                ] + crates_update_fields
             )
+
+            # Update crates balance for the customer
+            if doc.document_type == DeliveryDocument.DOC_TYPE_WZ:
+                _apply_crates_balance(doc)
 
             if doc.order_id:
                 order = Order.objects.select_for_update().get(pk=doc.order_id)

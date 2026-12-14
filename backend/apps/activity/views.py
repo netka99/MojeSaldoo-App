@@ -250,6 +250,8 @@ FIELD_LABELS = {
     "ksef_usage": "Tryb KSeF",
     "taxation_form": "Forma opodatkowania",
     "price_input_mode": "Tryb cen",
+    "crates_delivered": "Wydano skrzynek",
+    "crates_returned": "Odebrano skrzynek",
 }
 
 PAYMENT_METHOD_LABELS = {

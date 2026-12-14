@@ -14,6 +14,7 @@ from django.db.models import (
     F,
     Max,
     Min,
+    Q,
     Sum,
     Value,
     When,
@@ -1682,7 +1683,6 @@ class ReconciliationReportView(ReportingModuleMixin, APIView):
     """
 
     def get(self, request):
-        from django.db.models import Q
         company = request.user.current_company
         date_from = request.query_params.get("date_from")
         date_to = request.query_params.get("date_to")
@@ -1971,4 +1971,343 @@ class MaterialConsumptionView(APIView):
             })
 
         result.sort(key=lambda r: r["product_name"])
+        return Response(result)
+
+
+class ShopReconciliationView(APIView):
+    """
+    GET /api/reports/shop-reconciliation/
+    Per shop x product x day: zamowienia, WZ, zwroty, faktury.
+    Params: date_from, date_to, customer_id (optional)
+    """
+    permission_classes = [IsAuthenticated, IsCompanyMember]
+
+    def get(self, request):
+        from datetime import date, timedelta
+        from collections import defaultdict
+
+        company = request.user.current_company
+        if not company:
+            return Response([], status=200)
+
+        today = date.today()
+        default_from = today - timedelta(days=13)
+        try:
+            date_from = datetime.strptime(request.query_params.get("date_from", ""), "%Y-%m-%d").date()
+        except ValueError:
+            date_from = default_from
+        try:
+            date_to = datetime.strptime(request.query_params.get("date_to", ""), "%Y-%m-%d").date()
+        except ValueError:
+            date_to = today
+
+        customer_id = request.query_params.get("customer_id")
+
+        rows = defaultdict(lambda: {
+            "order_qty": Decimal("0"), "order_gross": Decimal("0"), "order_net": Decimal("0"),
+            "wz_qty": Decimal("0"), "wz_gross": Decimal("0"), "wz_net": Decimal("0"),
+            "return_qty": Decimal("0"), "return_gross": Decimal("0"), "return_net": Decimal("0"),
+            "invoice_numbers": set(),
+            "invoice_uuids": {},
+            "inv_qty": Decimal("0"), "inv_gross": Decimal("0"), "inv_net": Decimal("0"),
+            "order_docs": {},   # order_number -> {uuid, qty, gross, net}
+            "wz_docs": {},      # document_number -> {uuid, qty, gross, net}
+            "inv_docs": {},     # invoice_number -> {uuid, qty, gross, net}
+        })
+
+        # ORDERS (by delivery_date)
+        order_qs = (
+            OrderItem.objects
+            .filter(
+                order__company=company,
+                order__delivery_date__range=(date_from, date_to),
+                order__status__in=[
+                    "confirmed", "in_preparation", "loaded",
+                    "in_delivery", "partially_delivered", "delivered", "invoiced",
+                ],
+            )
+            .select_related("order", "order__customer", "product")
+        )
+        if customer_id:
+            order_qs = order_qs.filter(order__customer__uuid=customer_id)
+
+        for item in order_qs:
+            c = item.order.customer
+            key = (
+                str(c.uuid), c.name,
+                str(item.product.uuid), item.product.name, item.product.unit or "szt.",
+                item.order.delivery_date.isoformat(),
+            )
+            rows[key]["order_qty"] += item.quantity or Decimal("0")
+            rows[key]["order_gross"] += item.line_total_gross or Decimal("0")
+            rows[key]["order_net"] += item.line_total_net or Decimal("0")
+            if item.order.order_number and item.order.uuid:
+                num = item.order.order_number
+                qty = item.quantity or Decimal("0")
+                gross = item.line_total_gross or Decimal("0")
+                net = item.line_total_net or Decimal("0")
+                if num not in rows[key]["order_docs"]:
+                    rows[key]["order_docs"][num] = {"uuid": str(item.order.uuid), "qty": Decimal("0"), "gross": Decimal("0"), "net": Decimal("0")}
+                rows[key]["order_docs"][num]["qty"] += qty
+                rows[key]["order_docs"][num]["gross"] += gross
+                rows[key]["order_docs"][num]["net"] += net
+
+        # WZ — pinned to order.delivery_date (same key as orders)
+        wz_qs = (
+            DeliveryItem.objects
+            .filter(
+                delivery_document__company=company,
+                delivery_document__document_type="WZ",
+                delivery_document__status__in=["delivered", "saved", "in_transit"],
+            )
+            .filter(
+                Q(order_item__order__delivery_date__range=(date_from, date_to)) |
+                (Q(order_item__isnull=True) & Q(delivery_document__issue_date__range=(date_from, date_to)))
+            )
+            .select_related(
+                "delivery_document", "delivery_document__to_customer",
+                "product", "order_item__order",
+            )
+        )
+        if customer_id:
+            wz_qs = wz_qs.filter(delivery_document__to_customer__uuid=customer_id)
+
+        for item in wz_qs:
+            doc = item.delivery_document
+            c = doc.to_customer
+            if not c:
+                continue
+            qty = item.quantity_actual if item.quantity_actual is not None else item.quantity_planned
+            unit_gross = (
+                item.order_item.unit_price_gross
+                if item.order_item_id and item.order_item.unit_price_gross
+                else Decimal("0")
+            )
+            unit_net = (
+                item.order_item.unit_price_net
+                if item.order_item_id and item.order_item.unit_price_net
+                else Decimal("0")
+            )
+            # Pin to order delivery_date if available, else WZ issue_date
+            pin_date = (
+                item.order_item.order.delivery_date.isoformat()
+                if item.order_item_id and item.order_item.order_id
+                else doc.issue_date.isoformat()
+            )
+            key = (
+                str(c.uuid), c.name,
+                str(item.product.uuid), item.product.name, item.product.unit or "szt.",
+                pin_date,
+            )
+            rows[key]["wz_qty"] += qty
+            rows[key]["wz_gross"] += qty * unit_gross
+            rows[key]["wz_net"] += qty * unit_net
+            if doc.document_number and doc.uuid:
+                num = doc.document_number
+                gross_line = qty * unit_gross
+                net_line = qty * unit_net
+                if num not in rows[key]["wz_docs"]:
+                    rows[key]["wz_docs"][num] = {"uuid": str(doc.uuid), "qty": Decimal("0"), "gross": Decimal("0"), "net": Decimal("0")}
+                rows[key]["wz_docs"][num]["qty"] += qty
+                rows[key]["wz_docs"][num]["gross"] += gross_line
+                rows[key]["wz_docs"][num]["net"] += net_line
+            ret_qty = item.quantity_returned or Decimal("0")
+            if ret_qty:
+                rows[key]["return_qty"] += ret_qty
+                rows[key]["return_gross"] += ret_qty * unit_gross
+                rows[key]["return_net"] += ret_qty * unit_net
+
+        # WZ-KOR & ZW — pinned to order.delivery_date
+        ret_qs = (
+            DeliveryItem.objects
+            .filter(
+                delivery_document__company=company,
+                delivery_document__document_type__in=["WZ-KOR", "ZW"],
+            )
+            .filter(
+                Q(order_item__order__delivery_date__range=(date_from, date_to)) |
+                (Q(order_item__isnull=True) & Q(delivery_document__issue_date__range=(date_from, date_to)))
+            )
+            .select_related(
+                "delivery_document", "delivery_document__to_customer",
+                "product", "order_item__order",
+            )
+        )
+        if customer_id:
+            ret_qs = ret_qs.filter(delivery_document__to_customer__uuid=customer_id)
+
+        for item in ret_qs:
+            doc = item.delivery_document
+            c = doc.to_customer
+            if not c:
+                continue
+            qty = item.quantity_actual if item.quantity_actual is not None else item.quantity_planned
+            unit_gross = (
+                item.order_item.unit_price_gross
+                if item.order_item_id and item.order_item.unit_price_gross
+                else Decimal("0")
+            )
+            unit_net = (
+                item.order_item.unit_price_net
+                if item.order_item_id and item.order_item.unit_price_net
+                else Decimal("0")
+            )
+            pin_date = (
+                item.order_item.order.delivery_date.isoformat()
+                if item.order_item_id and item.order_item.order_id
+                else doc.issue_date.isoformat()
+            )
+            key = (
+                str(c.uuid), c.name,
+                str(item.product.uuid), item.product.name, item.product.unit or "szt.",
+                pin_date,
+            )
+            rows[key]["return_qty"] += qty
+            rows[key]["return_gross"] += qty * unit_gross
+            rows[key]["return_net"] += qty * unit_net
+
+        # INVOICES — only attached to existing order-based rows, never create new rows
+        # Find invoices linked to orders whose delivery_date is in range
+        inv_qs = (
+            Invoice.objects
+            .filter(
+                company=company,
+                status__in=["issued", "sent", "paid", "overdue"],
+                is_correction=False,
+            )
+            .prefetch_related(
+                "items__product",
+                "invoice_orders__order",
+            )
+            .select_related("customer", "order")
+        )
+        # Only invoices linked to orders in range (via InvoiceOrder or direct order FK)
+        inv_qs = inv_qs.filter(
+            Q(invoice_orders__order__delivery_date__range=(date_from, date_to)) |
+            Q(order__delivery_date__range=(date_from, date_to))
+        ).distinct()
+        if customer_id:
+            inv_qs = inv_qs.filter(customer__uuid=customer_id)
+
+        for inv in inv_qs:
+            c = inv.customer
+            if not c:
+                continue
+            # Collect delivery dates from linked orders (within range)
+            linked_dates = [
+                io.order.delivery_date.isoformat()
+                for io in inv.invoice_orders.all()
+                if date_from <= io.order.delivery_date <= date_to
+            ]
+            # Fallback: Invoice.order direct FK
+            if not linked_dates and inv.order_id:
+                od = inv.order.delivery_date
+                if od and date_from <= od <= date_to:
+                    linked_dates = [od.isoformat()]
+            if not linked_dates:
+                continue
+            for inv_item in inv.items.filter(is_removed=False):
+                if not inv_item.product_id:
+                    continue
+                prod = inv_item.product
+                for pin_date in linked_dates:
+                    key = (
+                        str(c.uuid), c.name,
+                        str(prod.uuid), prod.name, prod.unit or "szt.",
+                        pin_date,
+                    )
+                    # Only attach to existing row — do not create new ones
+                    if key in rows:
+                        num = inv.invoice_number
+                        iq = inv_item.quantity or Decimal("0")
+                        ig = inv_item.line_gross or Decimal("0")
+                        inet = inv_item.line_net or Decimal("0")
+                        rows[key]["invoice_numbers"].add(num)
+                        rows[key]["invoice_uuids"][num] = str(inv.uuid)
+                        rows[key]["inv_qty"]   += iq
+                        rows[key]["inv_gross"] += ig
+                        rows[key]["inv_net"]   += inet
+                        if num not in rows[key]["inv_docs"]:
+                            rows[key]["inv_docs"][num] = {"uuid": str(inv.uuid), "qty": Decimal("0"), "gross": Decimal("0"), "net": Decimal("0")}
+                        rows[key]["inv_docs"][num]["qty"] += iq
+                        rows[key]["inv_docs"][num]["gross"] += ig
+                        rows[key]["inv_docs"][num]["net"] += inet
+
+        # Build response grouped by customer -> product -> days
+        customers = {}
+        for (cid, cname, pid, pname, unit, day), vals in rows.items():
+            customers.setdefault(cid, {"customer_id": cid, "customer_name": cname, "products": {}})
+            prod = customers[cid]["products"]
+            prod.setdefault(pid, {"product_id": pid, "product_name": pname, "unit": unit, "days": {}})
+            prod[pid]["days"][day] = {
+                "date": day,
+                "order_qty":    str(vals["order_qty"].quantize(Decimal("0.01"))),
+                "order_gross":  str(vals["order_gross"].quantize(Decimal("0.01"))),
+                "order_net":    str(vals["order_net"].quantize(Decimal("0.01"))),
+                "wz_qty":       str(vals["wz_qty"].quantize(Decimal("0.01"))),
+                "wz_gross":     str(vals["wz_gross"].quantize(Decimal("0.01"))),
+                "wz_net":       str(vals["wz_net"].quantize(Decimal("0.01"))),
+                "return_qty":   str(vals["return_qty"].quantize(Decimal("0.01"))),
+                "return_gross": str(vals["return_gross"].quantize(Decimal("0.01"))),
+                "return_net":   str(vals["return_net"].quantize(Decimal("0.01"))),
+                "net_qty":      str((vals["wz_qty"] - vals["return_qty"]).quantize(Decimal("0.01"))),
+                "net_gross":    str((vals["wz_gross"] - vals["return_gross"]).quantize(Decimal("0.01"))),
+                "net_net":      str((vals["wz_net"] - vals["return_net"]).quantize(Decimal("0.01"))),
+                "invoice_numbers": sorted(vals["invoice_numbers"]),
+                "invoice_uuids": vals["invoice_uuids"],
+                "inv_qty":   str(vals["inv_qty"].quantize(Decimal("0.01"))),
+                "inv_gross": str(vals["inv_gross"].quantize(Decimal("0.01"))),
+                "inv_net":   str(vals["inv_net"].quantize(Decimal("0.01"))),
+                "order_docs": {
+                    num: {"uuid": d["uuid"], "qty": str(d["qty"].quantize(Decimal("0.01"))), "gross": str(d["gross"].quantize(Decimal("0.01"))), "net": str(d["net"].quantize(Decimal("0.01")))}
+                    for num, d in vals["order_docs"].items()
+                },
+                "wz_docs": {
+                    num: {"uuid": d["uuid"], "qty": str(d["qty"].quantize(Decimal("0.01"))), "gross": str(d["gross"].quantize(Decimal("0.01"))), "net": str(d["net"].quantize(Decimal("0.01")))}
+                    for num, d in vals["wz_docs"].items()
+                },
+                "inv_docs": {
+                    num: {"uuid": d["uuid"], "qty": str(d["qty"].quantize(Decimal("0.01"))), "gross": str(d["gross"].quantize(Decimal("0.01"))), "net": str(d["net"].quantize(Decimal("0.01")))}
+                    for num, d in vals["inv_docs"].items()
+                },
+            }
+
+        result = []
+        for cid, cdata in sorted(customers.items(), key=lambda x: x[1]["customer_name"]):
+            products_out = []
+            for pid, pdata in sorted(cdata["products"].items(), key=lambda x: x[1]["product_name"]):
+                days_sorted = sorted(pdata["days"].values(), key=lambda d: d["date"])
+
+                def _sum(field, days=days_sorted):
+                    return str(sum(Decimal(d[field]) for d in days).quantize(Decimal("0.01")))
+
+                all_inv = sorted({n for d in days_sorted for n in d["invoice_numbers"]})
+                all_inv_uuids = {n: u for d in days_sorted for n, u in d["invoice_uuids"].items()}
+                products_out.append({
+                    "product_id": pdata["product_id"],
+                    "product_name": pdata["product_name"],
+                    "unit": pdata["unit"],
+                    "days": days_sorted,
+                    "totals": {
+                        "order_qty": _sum("order_qty"),
+                        "order_gross": _sum("order_gross"),
+                        "wz_qty": _sum("wz_qty"),
+                        "wz_gross": _sum("wz_gross"),
+                        "return_qty": _sum("return_qty"),
+                        "return_gross": _sum("return_gross"),
+                        "net_qty": _sum("net_qty"),
+                        "net_gross": _sum("net_gross"),
+                        "invoice_numbers": all_inv,
+                        "invoice_uuids": all_inv_uuids,
+                        "inv_qty":   _sum("inv_qty"),
+                        "inv_gross": _sum("inv_gross"),
+                        "inv_net":   _sum("inv_net"),
+                    },
+                })
+            result.append({
+                "customer_id": cid,
+                "customer_name": cdata["customer_name"],
+                "products": products_out,
+            })
+
         return Response(result)

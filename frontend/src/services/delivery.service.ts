@@ -73,13 +73,15 @@ export const deliveryService = {
 
   deleteDocument: (id: string) => api.delete<Record<string, never>>(`${basePath}${id}/`),
 
-  saveDocument: (id: string, returnItems?: PendingReturnItem[]) =>
-    api.post<DeliveryDocument>(
-      `${basePath}${id}/save/`,
-      returnItems && returnItems.length > 0
-        ? { return_items: returnItems.map(({ product_id, quantity, return_reason }) => ({ product_id, quantity, return_reason })) }
-        : {},
-    ),
+  saveDocument: (id: string, returnItems?: PendingReturnItem[], cratesDelivered?: number, cratesReturned?: number) => {
+    const body: Record<string, unknown> = {};
+    if (returnItems && returnItems.length > 0) {
+      body.return_items = returnItems.map(({ product_id, quantity, return_reason }) => ({ product_id, quantity, return_reason }));
+    }
+    if (cratesDelivered) body.crates_delivered = cratesDelivered;
+    if (cratesReturned) body.crates_returned = cratesReturned;
+    return api.post<DeliveryDocument>(`${basePath}${id}/save/`, body);
+  },
 
   startDelivery: (id: string) =>
     api.post<DeliveryDocument>(`${basePath}${id}/start-delivery/`, {}),

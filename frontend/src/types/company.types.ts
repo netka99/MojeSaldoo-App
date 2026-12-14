@@ -169,6 +169,7 @@ export interface CompanyWorkflowSettings {
   wz_print_duplicate: boolean;
   wz_print_show_prices: boolean;
   wz_print_show_returns: boolean;
+  track_crates: boolean;
 }
 
 export interface CompanyWrite {

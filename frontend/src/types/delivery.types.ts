@@ -115,6 +115,8 @@ export interface DeliveryDocument {
   status: DeliveryDocumentStatus;
   has_returns: boolean;
   returns_notes: string;
+  crates_delivered: number;
+  crates_returned: number;
   driver_name: string;
   receiver_name: string;
   delivered_at: string | null;
@@ -229,6 +231,8 @@ export type DeliveryDocumentPatch = Partial<Omit<DeliveryDocumentCreate, 'order_
   external_document_number?: string;
   /** Link/unlink a KSeF invoice to an existing PZ. */
   ksef_invoice_id?: string | null;
+  crates_delivered?: number;
+  crates_returned?: number;
 };
 
 export type RwReason = 'Strata' | 'Próbka' | 'Uszkodzenie' | 'Inne';
@@ -271,6 +275,8 @@ export interface DeliveryCompletePayload {
   receiver_name?: string;
   has_returns?: boolean;
   returns_notes?: string;
+  crates_delivered?: number;
+  crates_returned?: number;
 }
 
 /** POST `/api/delivery/:id/update-lines/` body. */

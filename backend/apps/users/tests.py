@@ -7,7 +7,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory
 
-from apps.users.models import Company, CompanyMembership, CompanyModule, CompanyRole, CompanyWorkflowSettings
+from apps.users.models import Company, CompanyMembership, CompanyModule, CompanyRole, CompanyWorkflowSettings, UserPreference
 from apps.users.permissions import IsCompanyAdmin, IsCompanyMember
 
 
@@ -1817,3 +1817,48 @@ class DemoCompanyTests(TestCase):
 
         # Demo company should still exist
         self.assertTrue(Company.objects.filter(memberships__user=self.user, is_demo=True).exists())
+
+
+class UserPreferenceAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="pref-user",
+            email="pref@test.com",
+            password="test12345",
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse("user_preferences")
+
+    def test_get_returns_empty_data_initially(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"], {})
+
+    def test_patch_saves_preferences(self):
+        payload = {"data": {"shop_reconciliation": {"cols": ["wz_qty", "net_value"], "priceMode": "gross"}}}
+        response = self.client.patch(self.url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["shop_reconciliation"]["cols"], ["wz_qty", "net_value"])
+
+    def test_patch_merges_with_existing(self):
+        self.client.patch(self.url, {"data": {"key_a": 1}}, format="json")
+        self.client.patch(self.url, {"data": {"key_b": 2}}, format="json")
+        response = self.client.get(self.url)
+        self.assertIn("key_a", response.data["data"])
+        self.assertIn("key_b", response.data["data"])
+
+    def test_patch_requires_data_dict(self):
+        response = self.client.patch(self.url, {"data": "invalid"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_unauthenticated_returns_401(self):
+        self.client.logout()
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_preference_created_once_per_user(self):
+        self.client.get(self.url)
+        self.client.get(self.url)
+        self.assertEqual(UserPreference.objects.filter(user=self.user).count(), 1)

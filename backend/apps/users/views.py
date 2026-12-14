@@ -11,7 +11,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .models import Company, CompanyMembership, CompanyModule, CompanyRole, CompanyWorkflowSettings, FCMDeviceToken, User, WebPushSubscription, get_workflow_settings
+from .models import Company, CompanyMembership, CompanyModule, CompanyRole, CompanyWorkflowSettings, FCMDeviceToken, User, UserPreference, WebPushSubscription, get_workflow_settings
 from .serializers import (
     AddMemberSerializer,
     CompanyModuleSerializer,
@@ -21,6 +21,7 @@ from .serializers import (
     CompanyWorkflowSettingsSerializer,
     SwitchCompanySerializer,
     TeamMemberSerializer,
+    UserPreferenceSerializer,
     UserRegistrationSerializer,
     UserSerializer,
     UserTokenObtainPairSerializer,
@@ -850,3 +851,27 @@ class DemoCompanyResetView(APIView):
                 request.user.save(update_fields=["current_company"])
 
         return Response({"detail": "Dane demo zostały zresetowane."}, status=status.HTTP_200_OK)
+
+
+class UserPreferenceView(APIView):
+    """GET /api/users/me/preferences/ — returns current user preferences.
+    PATCH /api/users/me/preferences/ — merges (deep-updates) the data dict."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_or_create(self):
+        obj, _ = UserPreference.objects.get_or_create(user=self.request.user)
+        return obj
+
+    def get(self, request):
+        obj = self._get_or_create()
+        return Response(UserPreferenceSerializer(obj).data)
+
+    def patch(self, request):
+        obj = self._get_or_create()
+        incoming = request.data.get("data")
+        if not isinstance(incoming, dict):
+            return Response({"detail": "Pole 'data' musi być obiektem."}, status=status.HTTP_400_BAD_REQUEST)
+        obj.data = {**obj.data, **incoming}
+        obj.save(update_fields=["data", "updated_at"])
+        return Response(UserPreferenceSerializer(obj).data)

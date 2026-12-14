@@ -27,4 +27,5 @@ urlpatterns = [
     path("reconciliation/", views.ReconciliationReportView.as_view(), name="report-reconciliation"),
     path("customer-flow/", views.CustomerFlowReportView.as_view(), name="report-customer-flow"),
     path("material-consumption/", views.MaterialConsumptionView.as_view(), name="report-material-consumption"),
+    path("shop-reconciliation/", views.ShopReconciliationView.as_view(), name="report-shop-reconciliation"),
 ]

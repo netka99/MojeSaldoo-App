@@ -15,6 +15,7 @@ import type {
   ProductMarginDetail,
   ReconciliationReport,
   SalesSummaryReport,
+  ShopReconCustomer,
   SupplierCostsReport,
   SupplierCostsDetail,
   TopCustomerRow,
@@ -105,6 +106,10 @@ export const reportingService = {
   /** Material consumption: stock movements for material products in a period. */
   fetchMaterialConsumption: (params: { date_from: string; date_to: string }) =>
     api.get<MaterialConsumptionRow[]>(`${basePath}material-consumption/`, { params }),
+
+  /** Shop reconciliation: per shop × product × day — orders, WZ, returns, invoices. */
+  fetchShopReconciliation: (params: { date_from: string; date_to: string; customer_id?: string }) =>
+    api.get<ShopReconCustomer[]>(`${basePath}shop-reconciliation/`, { params }),
 
   /** Download JPK_EWP(3) XML for a ryczałt company. */
   downloadJpkEwp: async (year: number, month: number): Promise<void> => {

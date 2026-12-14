@@ -4,7 +4,7 @@ from apps.common.serializers import UUIDModelSerializer, UUIDRelatedField
 from django.contrib.auth.password_validation import validate_password
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import Company, CompanyMembership, CompanyModule, CompanyRole, CompanyWorkflowSettings, PERMISSION_FLAGS, User
+from .models import Company, CompanyMembership, CompanyModule, CompanyRole, CompanyWorkflowSettings, PERMISSION_FLAGS, User, UserPreference
 
 
 class UserSerializer(UUIDModelSerializer):
@@ -263,6 +263,7 @@ class CompanyWorkflowSettingsSerializer(UUIDModelSerializer):
             "wz_print_duplicate",
             "wz_print_show_prices",
             "wz_print_show_returns",
+            "track_crates",
         ]
         read_only_fields = [
             "orders_required_changed_at",
@@ -347,3 +348,10 @@ class AddMemberSerializer(serializers.Serializer):
         if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError("Użytkownik z tym adresem e-mail już istnieje.")
         return value
+
+
+class UserPreferenceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserPreference
+        fields = ["data", "updated_at"]
+        read_only_fields = ["updated_at"]

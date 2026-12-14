@@ -3,6 +3,7 @@
 import uuid
 from decimal import Decimal
 
+from django.db import models as django_models
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -1890,4 +1891,51 @@ def apply_delivery_document_line_updates(
                 order.update_status(Order.STATUS_PARTIALLY_DELIVERED)
 
     return doc
+
+
+# ---------------------------------------------------------------------------
+# Crates balance helpers
+# ---------------------------------------------------------------------------
+
+_CRATES_DOC_TYPES = ("WZ",)
+
+
+def _apply_crates_balance(doc, reverse: bool = False) -> None:
+    """Update the customer's crates_balance based on a WZ document.
+
+    Must be called inside transaction.atomic() with select_for_update() already
+    acquired on the Customer row (to prevent race conditions).
+
+    Args:
+        doc: DeliveryDocument instance (must have to_customer or order.customer set).
+        reverse: If True, reverses the balance change (used when cancelling a WZ).
+    """
+    from .models import DeliveryDocument
+
+    if doc.document_type not in _CRATES_DOC_TYPES:
+        return
+
+    delta = doc.crates_delivered - doc.crates_returned
+    if delta == 0:
+        return
+
+    if reverse:
+        delta = -delta
+
+    customer = None
+    if doc.to_customer_id:
+        customer = doc.to_customer
+    elif doc.order_id and hasattr(doc, "order") and doc.order and doc.order.customer_id:
+        customer = doc.order.customer
+
+    if customer is None:
+        return
+
+    # Use F() for atomic SQL update — avoids stale read issues even without select_for_update.
+    # Caller is responsible for acquiring select_for_update() on the Customer row.
+    from apps.customers.models import Customer as CustomerModel
+    CustomerModel.objects.filter(pk=customer.pk).update(
+        crates_balance=django_models.F("crates_balance") + delta
+    )
+
 

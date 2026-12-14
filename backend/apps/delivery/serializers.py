@@ -130,6 +130,8 @@ class DeliveryCompleteSerializer(serializers.Serializer):
     )
     has_returns = serializers.BooleanField(required=False)
     returns_notes = serializers.CharField(required=False, allow_blank=True)
+    crates_delivered = serializers.IntegerField(required=False, default=0, min_value=0)
+    crates_returned = serializers.IntegerField(required=False, default=0, min_value=0)
 
 
 class DeliveryLineMutationSerializer(serializers.Serializer):
@@ -231,6 +233,8 @@ class SaveWithReturnsSerializer(serializers.Serializer):
     """Optional body for ``POST .../save/`` when the driver is also collecting returns."""
 
     return_items = PendingReturnItemSerializer(many=True, required=False, allow_empty=True)
+    crates_delivered = serializers.IntegerField(required=False, default=0, min_value=0)
+    crates_returned = serializers.IntegerField(required=False, default=0, min_value=0)
 
 
 def _linked_purchase_docs(obj):
@@ -300,6 +304,8 @@ class DeliveryDocumentListSerializer(UUIDModelSerializer):
             "status",
             "has_returns",
             "returns_notes",
+            "crates_delivered",
+            "crates_returned",
             "driver_name",
             "receiver_name",
             "delivered_at",
@@ -500,6 +506,8 @@ class DeliveryDocumentSerializer(UUIDModelSerializer):
             "status",
             "has_returns",
             "returns_notes",
+            "crates_delivered",
+            "crates_returned",
             "driver_name",
             "receiver_name",
             "delivered_at",

@@ -9,7 +9,7 @@ export const reportSubtitleClass = 'mt-1 text-xs text-slate-500';
 export const reportCardClass = 'border border-slate-200 bg-white shadow-none md:rounded-3xl';
 export const reportSectionTitleClass = 'text-sm font-semibold leading-none text-slate-900';
 export const reportThClass =
-  'whitespace-nowrap border-b border-slate-200 bg-white px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500';
+  'whitespace-nowrap border-b border-slate-200 bg-white px-3 py-3 text-left text-xs font-semibold text-slate-500';
 export const reportButtonClass =
   'rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50';
 export const reportPresetClass = 'rounded-2xl border px-3 py-1.5 text-sm font-medium transition-colors';

@@ -281,6 +281,8 @@ def _delivery_snapshot(doc) -> dict:
         'document_type': _s(getattr(doc, 'document_type', '')),
         'issue_date': _s(getattr(doc, 'issue_date', '') or ''),
         'notes': _s(getattr(doc, 'notes', '') or ''),
+        'crates_delivered': getattr(doc, 'crates_delivered', 0) or 0,
+        'crates_returned': getattr(doc, 'crates_returned', 0) or 0,
     }
 
 

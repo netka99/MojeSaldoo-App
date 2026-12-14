@@ -5,12 +5,13 @@ from datetime import date
 
 import requests as http_requests
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import F, Q, QuerySet
 from django.http import HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from openpyxl import Workbook, load_workbook
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -468,3 +469,120 @@ class CustomerViewSet(viewsets.ModelViewSet):
             "podmiot3_city": get("podmiot3 miasto") or None,
             "podmiot3_postal_code": get("podmiot3 kod pocztowy") or None,
         }
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="crates-movements",
+        permission_classes=[IsAuthenticated, IsCompanyMember, HasCompanyPermission],
+    )
+    def crates_movements(self, request, uuid=None):
+        """GET /api/customers/{uuid}/crates-movements/
+
+        Returns all delivered WZ documents for this customer that have
+        crates_delivered > 0 or crates_returned > 0, ordered by issue_date desc.
+        """
+        customer = self.get_object()
+        from apps.delivery.models import DeliveryDocument
+        docs = (
+            DeliveryDocument.objects.filter(
+                company=request.user.current_company,
+                document_type=DeliveryDocument.DOC_TYPE_WZ,
+                status=DeliveryDocument.STATUS_DELIVERED,
+            )
+            .filter(
+                Q(to_customer=customer) | Q(order__customer=customer)
+            )
+            .exclude(crates_delivered=0, crates_returned=0)
+            .order_by("-issue_date")
+            .only("uuid", "document_number", "issue_date", "crates_delivered", "crates_returned")
+        )
+        data = [
+            {
+                "id": str(d.uuid),
+                "document_number": d.document_number,
+                "issue_date": str(d.issue_date),
+                "crates_delivered": d.crates_delivered,
+                "crates_returned": d.crates_returned,
+                "delta": d.crates_delivered - d.crates_returned,
+            }
+            for d in docs
+        ]
+        return Response({"results": data})
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="crates-report",
+        permission_classes=[IsAuthenticated, IsCompanyMember, HasCompanyPermission],
+    )
+    def crates_report(self, request):
+        """GET /api/customers/crates-report/
+
+        Returns all active customers with crates_balance, ordered by name.
+        Pass ?nonzero=1 to return only customers with non-zero balance.
+        """
+        qs = filter_queryset_for_current_company(
+            Customer.objects.filter(is_active=True).order_by("name"),
+            request.user,
+        )
+        if request.query_params.get("nonzero") in ("1", "true"):
+            qs = qs.exclude(crates_balance=0)
+        data = [
+            {
+                "id": str(c.uuid),
+                "name": c.name,
+                "crates_balance": c.crates_balance,
+            }
+            for c in qs.only("uuid", "name", "crates_balance")
+        ]
+        return Response({"results": data})
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="adjust-crates",
+        permission_classes=[IsAuthenticated, IsCompanyMember, HasCompanyPermission],
+    )
+    def adjust_crates(self, request, uuid=None):
+        """POST /api/customers/{uuid}/adjust-crates/
+
+        Manually adjust a customer's crates balance (correction).
+
+        Body:
+          {
+            "delta": -3,          # required — positive = more crates at customer, negative = returned
+            "note": "Korekta po WZ/2026/0012"  # optional, for activity log
+          }
+
+        Returns the updated customer.
+        """
+        customer = self.get_object()
+
+        delta_raw = request.data.get("delta")
+        if delta_raw is None:
+            raise ValidationError({"delta": "To pole jest wymagane."})
+        try:
+            delta = int(delta_raw)
+        except (TypeError, ValueError):
+            raise ValidationError({"delta": "Musi być liczbą całkowitą."})
+        if delta == 0:
+            raise ValidationError({"delta": "Delta nie może wynosić 0."})
+
+        note = (request.data.get("note") or "").strip()
+
+        with transaction.atomic():
+            Customer.objects.filter(pk=customer.pk).update(
+                crates_balance=F("crates_balance") + delta
+            )
+
+        customer.refresh_from_db()
+        note_suffix = f" — {note}" if note else ""
+        log_activity(
+            user=request.user,
+            action="customer.crates_adjust",
+            status=ActivityLog.STATUS_SUCCESS,
+            object_type="customer",
+            object_id=f"{customer.name} delta={delta:+d} saldo={customer.crates_balance}{note_suffix}",
+        )
+        return Response(CustomerSerializer(customer, context={"request": request}).data)

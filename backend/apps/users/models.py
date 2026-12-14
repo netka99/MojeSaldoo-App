@@ -424,6 +424,14 @@ class CompanyWorkflowSettings(models.Model):
         default=True,
         help_text="If True, include the returns/packaging confirmation table on the WZ printout.",
     )
+    track_crates = models.BooleanField(
+        default=False,
+        help_text=(
+            "If True, enable returnable packaging (crates) tracking on WZ documents. "
+            "Shows crates_delivered / crates_returned fields and displays crates balance "
+            "on the customer card. Useful for bakeries and van-selling with physical crates."
+        ),
+    )
 
     # Timestamps tracking when each boolean flag was last changed (None = never changed).
     orders_required_changed_at = models.DateTimeField(null=True, blank=True)
@@ -445,6 +453,17 @@ def get_workflow_settings(company) -> "CompanyWorkflowSettings":
     """Return (or create with defaults) the workflow settings for a company."""
     obj, _ = CompanyWorkflowSettings.objects.get_or_create(company=company)
     return obj
+
+
+class UserPreference(models.Model):
+    """Per-user UI preferences (e.g. visible columns in reports)."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="preference")
+    data = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"UserPreference({self.user_id})"
 
 
 class CompanyModule(models.Model):

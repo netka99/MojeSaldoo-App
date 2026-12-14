@@ -144,3 +144,21 @@ export function useDeleteCustomerPriceMutation(customerId: string) {
     },
   });
 }
+
+export function useCratesMovementsQuery(customerId: string | null) {
+  return useQuery({
+    queryKey: ['customers', 'crates-movements', customerId],
+    queryFn: () => customerService.fetchCratesMovements(customerId!),
+    enabled: Boolean(customerId),
+  });
+}
+
+export function useCratesReportQuery(nonzero = false) {
+  const { user } = useAuth();
+  const companyId = user?.current_company ?? '';
+  return useQuery({
+    queryKey: ['customers', 'crates-report', companyId, nonzero],
+    queryFn: () => customerService.fetchCratesReport(nonzero),
+    enabled: Boolean(companyId),
+  });
+}

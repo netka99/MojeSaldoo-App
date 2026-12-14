@@ -39,6 +39,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   useEffect(() => {
     const onSessionExpired = () => {
       void queryClient.removeQueries({ queryKey: companyKeys.all });
+      void queryClient.removeQueries({ queryKey: ['user-preferences'] });
       setUser(null);
     };
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, onSessionExpired);
@@ -72,12 +73,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const login = useCallback(async (email: string, password: string): Promise<void> => {
     void queryClient.removeQueries({ queryKey: companyKeys.all });
+    void queryClient.removeQueries({ queryKey: ['user-preferences'] });
     const data = await authApi.login(email, password);
     setUser(data.user);
   }, [queryClient]);
 
   const logout = useCallback((): void => {
     void queryClient.removeQueries({ queryKey: companyKeys.all });
+    void queryClient.removeQueries({ queryKey: ['user-preferences'] });
     authApi.logout();
     setUser(null);
   }, [queryClient]);

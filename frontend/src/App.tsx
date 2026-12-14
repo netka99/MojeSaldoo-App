@@ -67,7 +67,9 @@ const OrderListPage = lazy(() => import('./pages/OrderListPage').then((m) => ({ 
 const ReconciliationReportPage = lazy(() => import('./pages/ReconciliationReportPage').then((m) => ({ default: m.ReconciliationReportPage })));
 const CustomerFlowReportPage = lazy(() => import('./pages/CustomerFlowReportPage').then((m) => ({ default: m.CustomerFlowReportPage })));
 const MaterialConsumptionPage = lazy(() => import('./pages/MaterialConsumptionPage'));
+const ShopReconciliationPage = lazy(() => import('./pages/ShopReconciliationPage').then((m) => ({ default: m.ShopReconciliationPage })));
 const ProductionFlowReportPage = lazy(() => import('./pages/ProductionFlowReportPage'));
+const CratesReportPage = lazy(() => import('./pages/CratesReportPage'));
 const OrderCreatePage = lazy(() =>
   import('./pages/OrderCreatePage').then((m) => ({ default: m.OrderCreatePage })),
 );
@@ -413,6 +415,8 @@ function App() {
                   }
                 />
                 <Route path="/reports/material-consumption" element={<MaterialConsumptionPage />} />
+                <Route path="/reports/shop-reconciliation" element={<ShopReconciliationPage />} />
+                <Route path="/reports/crates" element={<CratesReportPage />} />
                 <Route
                   path="/reports/production-flow"
                   element={

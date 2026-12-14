@@ -827,3 +827,130 @@ class ExpiryAlertsViewTests(TestCase):
         self.assertNotIn(str(self.batch_soon.uuid), batch_ids)
         # Expired batch (already past) has expiry_date <= today+7, so it appears
         self.assertIn(str(self.batch_expired.uuid), batch_ids)
+
+
+class ShopReconciliationViewTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="recon-user", email="recon@test.com", password="test12345",
+        )
+        self.co = Company.objects.create(name="Recon Co")
+        CompanyMembership.objects.create(user=self.user, company=self.co, role="admin", is_active=True)
+        self.user.current_company = self.co
+        self.user.save(update_fields=["current_company"])
+
+        self.customer = Customer.objects.create(name="Sklep A", company=self.co)
+        self.product = Product.objects.create(
+            name="Chleb", company=self.co, unit="szt",
+            price_net=Decimal("3.00"), price_gross=Decimal("3.24"),
+            vat_rate=Decimal("8.00"),
+        )
+
+        self.delivery_date = date(2026, 11, 20)
+
+        # Order
+        self.order = Order.objects.create(
+            user=self.user, customer=self.customer, company=self.co,
+            order_date=self.delivery_date, delivery_date=self.delivery_date,
+            status=Order.STATUS_DELIVERED,
+            total_net=Decimal("30.00"), total_gross=Decimal("32.40"),
+        )
+        self.order_item = OrderItem.objects.create(
+            order=self.order, product=self.product,
+            quantity=Decimal("10"), unit_price_net=Decimal("3.00"),
+            unit_price_gross=Decimal("3.24"), vat_rate=Decimal("8.00"),
+        )
+
+        # WZ
+        self.wz = DeliveryDocument.objects.create(
+            company=self.co, document_type="WZ",
+            issue_date=self.delivery_date,
+            to_customer=self.customer,
+            status="delivered",
+        )
+        self.wz_item = DeliveryItem.objects.create(
+            delivery_document=self.wz, product=self.product,
+            order_item=self.order_item,
+            quantity_planned=Decimal("10"), quantity_actual=Decimal("10"),
+            quantity_returned=Decimal("2"),
+        )
+
+        # Invoice
+        self.invoice = Invoice.objects.create(
+            company=self.co, customer=self.customer,
+            invoice_number="FV/2026/0001",
+            issue_date=self.delivery_date,
+            sale_date=self.delivery_date,
+            due_date=self.delivery_date,
+            status="issued", is_correction=False,
+            subtotal_net=Decimal("30.00"), total_gross=Decimal("32.40"),
+        )
+        InvoiceItem.objects.create(
+            invoice=self.invoice, product=self.product,
+            quantity=Decimal("8"), unit_price_net=Decimal("3.00"),
+            vat_rate=Decimal("8.00"),
+        )
+
+        self.client.force_authenticate(user=self.user)
+
+    def _get(self, params=None):
+        return self.client.get(
+            reverse("report-shop-reconciliation"),
+            {"date_from": "2026-11-15", "date_to": "2026-11-25", **(params or {})},
+        )
+
+    def test_returns_customer_with_product(self):
+        r = self._get()
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(r.data), 1)
+        self.assertEqual(r.data[0]["customer_name"], "Sklep A")
+        self.assertEqual(len(r.data[0]["products"]), 1)
+        self.assertEqual(r.data[0]["products"][0]["product_name"], "Chleb")
+
+    def test_wz_quantities_in_day(self):
+        r = self._get()
+        day = r.data[0]["products"][0]["days"][0]
+        self.assertEqual(day["wz_qty"], "10.00")
+        self.assertEqual(day["return_qty"], "2.00")
+        self.assertEqual(day["net_qty"], "8.00")
+
+    def test_order_quantities_in_day(self):
+        r = self._get()
+        day = r.data[0]["products"][0]["days"][0]
+        self.assertEqual(day["order_qty"], "10.00")
+
+    def test_invoice_number_in_day(self):
+        r = self._get()
+        day = r.data[0]["products"][0]["days"][0]
+        self.assertIn("FV/2026/0001", day["invoice_numbers"])
+
+    def test_totals_sum_days(self):
+        r = self._get()
+        totals = r.data[0]["products"][0]["totals"]
+        self.assertEqual(totals["wz_qty"], "10.00")
+        self.assertEqual(totals["return_qty"], "2.00")
+        self.assertEqual(totals["net_qty"], "8.00")
+        self.assertIn("FV/2026/0001", totals["invoice_numbers"])
+
+    def test_filter_by_customer_id(self):
+        other = Customer.objects.create(name="Sklep B", company=self.co)
+        r = self._get({"customer_id": str(self.customer.uuid)})
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        names = [c["customer_name"] for c in r.data]
+        self.assertIn("Sklep A", names)
+        self.assertNotIn("Sklep B", names)
+
+    def test_out_of_range_not_returned(self):
+        r = self.client.get(
+            reverse("report-shop-reconciliation"),
+            {"date_from": "2026-12-01", "date_to": "2026-12-31"},
+        )
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(r.data, [])
+
+    def test_requires_auth(self):
+        self.client.logout()
+        r = self._get()
+        self.assertEqual(r.status_code, status.HTTP_401_UNAUTHORIZED)
