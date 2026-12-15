@@ -237,6 +237,7 @@
 /* Food label blocks printed below WZ */
 .wz-food-labels {
   margin-top: 6px;
+  font-size: 10px;
 }
 
 
@@ -244,14 +245,14 @@
   border: 1px solid #000;
   padding: 3px 6px;
   margin-bottom: 3px;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.4;
   page-break-inside: avoid;
   break-inside: avoid;
 }
 
 .wz-food-label-name {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   margin: 0 0 2px;
@@ -265,7 +266,7 @@
 
 .wz-food-label-row {
   margin: 0;
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .wz-food-label-storage {
