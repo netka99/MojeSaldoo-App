@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { openMultiWZPrintWindow } from '@/lib/openMultiWZPrintWindow';
+import { useAllProductsQuery } from '@/query/use-products';
 import type { FoodLabelData } from '@/components/print/WZPrintView';
 import type { DeliveryDocumentPreviewPayload } from '@/types';
 import type { CompanyWorkflowSettings } from '@/types';
@@ -38,12 +39,9 @@ function resolveBatchNumber(
   }
 }
 
-type LabelRow = FoodLabelData & {
-  _product_id: string;
-  _has_label: boolean;
-};
+type LabelRow = FoodLabelData & { _product_id: string; _shelf_life_days: number | null };
 
-function buildInitialRows(
+function buildRows(
   previews: DeliveryDocumentPreviewPayload[],
   allProducts: Product[],
   workflowSettings: CompanyWorkflowSettings,
@@ -54,14 +52,14 @@ function buildInitialRows(
 
   for (const preview of previews) {
     for (const item of preview.items ?? []) {
-      const productName = item.product_name;
-      if (seen.has(productName)) continue;
-      seen.add(productName);
+      const key = item.product_name.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
 
       const product = allProducts.find(
-        (p) => p.name.trim().toLowerCase() === productName.trim().toLowerCase(),
+        (p) => p.name.trim().toLowerCase() === key,
       );
-      if (!product || !product.ingredients) continue;
+      if (!product?.ingredients) continue;
 
       const shelfDays = product.shelf_life_days;
       const expiryDate = shelfDays != null ? addDays(productionDate, shelfDays) : '';
@@ -69,7 +67,7 @@ function buildInitialRows(
 
       result.push({
         _product_id: product.id,
-        _has_label: true,
+        _shelf_life_days: shelfDays,
         product_name: product.name,
         ingredients: product.ingredients ?? '',
         nutritional_info: product.nutritional_info ?? '',
@@ -89,32 +87,65 @@ function buildInitialRows(
 
 type Props = {
   previews: DeliveryDocumentPreviewPayload[];
-  allProducts: Product[];
   workflowSettings: CompanyWorkflowSettings;
   onClose: () => void;
 };
 
-export function WzFoodLabelPrintModal({ previews, allProducts, workflowSettings, onClose }: Props) {
-  const [rows, setRows] = useState<LabelRow[]>(() =>
-    buildInitialRows(previews, allProducts, workflowSettings),
-  );
+export function WzFoodLabelPrintModal({ previews, workflowSettings, onClose }: Props) {
+  const { data: productsData, isPending } = useAllProductsQuery();
+  const allProducts = productsData?.results ?? [];
+
+  const [rows, setRows] = useState<LabelRow[]>([]);
+  const [initialized, setInitialized] = useState(false);
+
+  // Build rows once products are loaded
+  useEffect(() => {
+    if (isPending || initialized) return;
+    const built = buildRows(previews, allProducts, workflowSettings);
+    setRows(built);
+    setInitialized(true);
+  }, [isPending, allProducts, previews, workflowSettings, initialized]);
+
+  // If loaded but no products have labels — print directly and close
+  useEffect(() => {
+    if (!initialized) return;
+    if (rows.length === 0) {
+      openMultiWZPrintWindow(previews, workflowSettings);
+      onClose();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialized]);
 
   function updateRow(idx: number, field: keyof FoodLabelData, value: string) {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)));
+    setRows((prev) => prev.map((r, i) => {
+      if (i !== idx) return r;
+      const updated = { ...r, [field]: value };
+      // Auto-update expiry when production date changes
+      if (field === 'production_date' && r._shelf_life_days != null) {
+        updated.expiry_date = addDays(value, r._shelf_life_days);
+      }
+      return updated;
+    }));
   }
 
   function handlePrint() {
-    const foodLabels: FoodLabelData[] = rows.map(({ _product_id: _, _has_label: __, ...label }) => label);
+    const foodLabels: FoodLabelData[] = rows.map(
+      ({ _product_id: _, _shelf_life_days: __, ...label }) => label,
+    );
     openMultiWZPrintWindow(previews, workflowSettings, foodLabels);
     onClose();
   }
 
-  if (rows.length === 0) {
-    // No products with food labels — just print directly
-    openMultiWZPrintWindow(previews, workflowSettings);
-    onClose();
-    return null;
+  if (isPending || !initialized) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/40" />
+        <p className="relative z-10 rounded-xl bg-white px-6 py-4 text-sm text-slate-700">Ładowanie etykiet…</p>
+      </div>
+    );
   }
+
+  if (rows.length === 0) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal aria-label="Edytuj etykiety przed drukiem">
@@ -144,14 +175,7 @@ export function WzFoodLabelPrintModal({ previews, allProducts, workflowSettings,
                   <input
                     type="text"
                     value={row.production_date}
-                    onChange={(e) => {
-                      updateRow(idx, 'production_date', e.target.value);
-                      // Auto-update expiry when production date changes
-                      const product = allProducts.find((p) => p.id === row._product_id);
-                      if (product?.shelf_life_days != null) {
-                        updateRow(idx, 'expiry_date', addDays(e.target.value, product.shelf_life_days));
-                      }
-                    }}
+                    onChange={(e) => updateRow(idx, 'production_date', e.target.value)}
                     className="field-ios"
                   />
                 </div>
@@ -200,9 +224,7 @@ export function WzFoodLabelPrintModal({ previews, allProducts, workflowSettings,
           <button
             type="button"
             onClick={handlePrint}
-            className={cn(
-              'flex-1 rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-white',
-            )}
+            className={cn('flex-1 rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-white')}
           >
             Drukuj
           </button>
