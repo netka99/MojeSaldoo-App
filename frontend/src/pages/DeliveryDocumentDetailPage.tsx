@@ -2159,10 +2159,10 @@ export function DeliveryDocumentDetailPage() {
         </motion.div>
       )}
 
-      {foodLabelModal && workflowSettings && (
+      {foodLabelModal && (
         <WzFoodLabelPrintModal
           previews={foodLabelModal.previews}
-          workflowSettings={workflowSettings}
+          workflowSettings={workflowSettings ?? {} as import('@/types').CompanyWorkflowSettings}
           onClose={() => setFoodLabelModal(null)}
         />
       )}
