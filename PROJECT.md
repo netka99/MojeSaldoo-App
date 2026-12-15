@@ -512,6 +512,81 @@ Moduł Raporty → Wybierz kategorię (Sprzedaż / Marże / Magazyn / ...) →
 
 ---
 
+### Przepływ 6: Produkcja powiązana z zamówieniami (MTO)
+
+#### Kiedy używać
+Gdy firma produkuje pod konkretne zamówienia klientów — tzn. zna odbiorców zanim uruchomi produkcję. Typowy przypadek: piekarnia z zamówieniami od restauracji i sklepów na następny dzień.
+
+Tryb MTO (Make-to-Order) ustawia się w **Ustawienia → Przepływ dokumentów → Tryb produkcji: Powiązana z zamówieniami**.
+
+#### Scenariusz: Rogal maślany, 4 zamówienia
+
+**Stan wyjściowy:**
+- 110 szt. na magazynie (z poprzedniej produkcji na zapas)
+- 224 szt. łącznych zamówień od klientów
+- System sugeruje wyprodukowanie: **114 szt.** (224 zamówień − 110 stan = 114 brakuje)
+
+#### Krok 1 — Zlecenie produkcji (PRD)
+
+W panelu planowania system pokazuje niedobór i listę zamówień. Użytkownik:
+1. Zaznacza zamówienia które chce powiązać z tym zleceniem (można zaznaczyć wszystkie lub wybrane)
+2. Zatwierdza ilość produkcji (domyślnie = sugerowana ilość niedoboru)
+3. Klika „Utwórz zlecenie"
+
+Formularz otwiera się z pre-selectowanymi zamówieniami i pre-wyliczoną ilością. Użytkownik może zmienić ilość ręcznie (np. zaokrąglić do wielokrotności formy).
+
+Po zakończeniu PRD system automatycznie tworzy:
+- **RW** (Rozchód Wewnętrzny) — surowce wychodzą z magazynu (mąka, masło, cukier)
+- **PW** (Przychód Wewnętrzny) — 114 szt. rogali wchodzi na magazyn
+
+Stan magazynowy rogali po PRD: **110 + 114 = 224 szt.**
+
+#### Krok 2 — Dokumenty WZ (wydanie towaru)
+
+Użytkownik wystawia WZ osobno do każdego zamówienia (najlepiej w kolejności daty dostawy):
+
+| Zamówienie | Ilość | Stan po WZ |
+|---|---|---|
+| Kawiarnia Różana | 24 szt. | 200 szt. |
+| Hotel Złoty | 40 szt. | 160 szt. |
+| Restauracja Staromiejska | 60 szt. | 100 szt. |
+| Bistro Pod Lipą | 100 szt. | 0 szt. |
+
+Każdy WZ pobiera towar ze stanu metodą **FIFO** — najstarsze partie wychodzą pierwsze. Nie ma znaczenia że 110 szt. pochodzi z wcześniejszej produkcji a 114 z nowej — system automatycznie rozlicza koszt per sztuka z odpowiednich partii.
+
+#### Krok 3 — Faktury
+
+Do każdego WZ (lub zbiorczo) wystawia się fakturę sprzedaży.
+
+#### Kluczowe zasady
+
+**Powiązanie PRD ↔ ZAM służy do:**
+- Planowania — system pokazuje ile jeszcze brakuje do wyprodukowania
+- Raportów — widać które PRD pokrywa które zamówienie
+- Śledzenia `quantity_produced` per zamówienie — po zakończeniu PRD system aktualizuje ile z danego zamówienia jest już „wyprodukowane"
+
+**Powiązanie PRD ↔ ZAM NIE oznacza:**
+- Fizycznej rezerwacji stanu (towar nie jest „zablokowany" dla konkretnego klienta)
+- Że WZ automatycznie wie z którego PRD pobierać — WZ zawsze pobiera FIFO z całego stanu
+
+**Stan na magazynie przed PRD (nadwyżka):**
+Jeśli na magazynie jest już jakiś stan (np. z poprzedniej produkcji na zapas) — jest „anonimowy" i normalnie idzie do WZ przez FIFO. Nie trzeba go ręcznie przypisywać do zamówień. FIFO samo rozliczy koszt poprawnie.
+
+**Nadwyżka produkcji:**
+Jeśli produkujesz więcej niż suma powiązanych zamówień (np. formy na 20 szt. wymuszają zaokrąglenie w górę) — nadwyżka automatycznie zostaje na magazynie jako `is_stock_production = true` i czeka na kolejne zamówienia lub sprzedaż detaliczną.
+
+#### Porównanie trybów produkcji
+
+| | Powiązana z zamówieniami (MTO) | Na zapas (MTS) |
+|---|---|---|
+| Powiązanie PRD ↔ ZAM | Tak | Nie |
+| Planowanie niedoborów | Tak | Nie |
+| Raporty przepływu PRD→ZAM | Pełne | Tylko magazyn |
+| WZ do zamówień | Ze stanu FIFO | Ze stanu FIFO |
+| Kiedy używać | Produkcja pod konkretne zamówienia | Produkcja na zapas bez znajomości odbiorcy |
+
+---
+
 ## Struktura Projektu
 
 ### Frontend (React + Capacitor)

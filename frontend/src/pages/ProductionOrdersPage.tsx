@@ -161,8 +161,8 @@ function OrderForm({
   const [sourceOrderIds, setSourceOrderIds] = useState<Set<string>>(new Set());
   // Per-order qty allocation: orderId → qty. If not set, defaults to remaining_qty.
   const [sourceOrderQties, setSourceOrderQties] = useState<Map<string, number>>(new Map());
-  const [sourceOrdersPrefilled, setSourceOrdersPrefilled] = useState(false);
   const [notes, setNotes] = useState('');
+  // Only fetch orders API when NOT coming from planning (prefillSourceOrders handles that case)
   const { data: ordersData } = useOrderListQuery(1, { status: 'confirmed', page_size: 100 });
 
   const inputClass = cn(
@@ -177,32 +177,36 @@ function OrderForm({
     return map;
   }, [prefillSourceOrders]);
 
-  // Filter customer orders from orders API to only those relevant for this product
-  const allOrders = (ordersData?.results ?? []).filter((o) => {
+  // When coming from planning: build allOrders directly from prefillSourceOrders (avoids
+  // status filter mismatch — orders may be 'in_progress' not 'confirmed').
+  // Otherwise: filter orders API by highlightProductId or show all.
+  const allOrders = useMemo(() => {
     if (prefillSourceOrders?.length) {
-      // When coming from planning: show only orders that are in the planning list
-      return prefillSourceOrders.some((po) => po.order_id === o.id);
+      return prefillSourceOrders.map((po) => ({
+        id: po.order_id,
+        order_number: po.order_number,
+        customer_name: po.customer_name,
+        customer_id: '',
+        delivery_date: po.delivery_date ?? null,
+        items: [],
+      } as unknown as import('@/types').Order));
     }
-    if (highlightProductId) return (o.items ?? []).some((i) => i.product_id === highlightProductId);
-    return true;
-  });
+    return (ordersData?.results ?? []).filter((o) => {
+      if (highlightProductId) return (o.items ?? []).some((i) => i.product_id === highlightProductId);
+      return true;
+    });
+  }, [prefillSourceOrders, ordersData, highlightProductId]);
 
+  // Pre-select orders with remaining qty > 0 when coming from planning
   useEffect(() => {
-    if (sourceOrdersPrefilled || !prefillSourceOrders?.length || !ordersData?.results) return;
-    // Pre-select orders that have remaining qty (not fully scheduled)
+    if (!prefillSourceOrders?.length) return;
     const matched = new Set(
-      ordersData.results
-        .filter((o) => {
-          const po = planningOrderMap.get(o.id);
-          return po != null && Number(po.remaining_qty) > 0;
-        })
-        .map((o) => o.id)
+      prefillSourceOrders
+        .filter((po) => Number(po.remaining_qty) > 0)
+        .map((po) => po.order_id)
     );
-    if (matched.size > 0) {
-      setSourceOrderIds(matched);
-      setSourceOrdersPrefilled(true);
-    }
-  }, [ordersData, prefillSourceOrders, sourceOrdersPrefilled, planningOrderMap]);
+    if (matched.size > 0) setSourceOrderIds(matched);
+  }, [prefillSourceOrders]);
 
   // Helper: get the effective qty allocated to a given order in the form
   function getLinkedQtyForOrder(orderId: string): number {
@@ -829,6 +833,7 @@ function PlanningItem({
   onOpenModal,
   selectedOrderIds,
   onSelectedOrderIdsChange,
+  productionMode,
 }: {
   item: ProductionPlanningItem;
   isSelected: boolean;
@@ -844,6 +849,7 @@ function PlanningItem({
   onOpenModal: (selectedOrders: PlanningOrder[], qty: number) => void;
   selectedOrderIds: Set<string>;
   onSelectedOrderIdsChange: (ids: Set<string>) => void;
+  productionMode?: 'linked' | 'stock';
 }) {
   const [expanded, setExpanded] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
@@ -851,14 +857,33 @@ function PlanningItem({
   const [qtyInputVal, setQtyInputVal] = useState('');
   const suggestedQty = Math.ceil(Number(item.suggested_production_qty));
   const [manualQty, setManualQty] = useState(String(suggestedQty));
+  const [qtyManuallyEdited, setQtyManuallyEdited] = useState(false);
 
   // Auto mode: stock is empty and nothing is in production → checkboxes drive the qty
-  // Manual mode: stock or in-production exists → user types qty, checkboxes hidden
+  // Manual mode: stock or in-production exists → user types qty manually
   const isAutoMode = Number(item.stock_available ?? 0) === 0 && Number(item.already_scheduled ?? 0) === 0;
+  const isLinkedMode = (productionMode ?? 'linked') === 'linked';
   const selectedOrdersQty = item.orders
     .filter((o) => selectedOrderIds.has(o.order_id))
     .reduce((s, o) => s + Number(o.remaining_qty), 0);
-  const createQty = isAutoMode ? Math.ceil(selectedOrdersQty) : (parseFloat(manualQty.replace(',', '.')) || suggestedQty);
+
+  // In linked+manual mode: sync qty to suggested_production_qty (not raw order sum —
+  // that ignores stock on hand). Only when user hasn't manually overridden the field.
+  useEffect(() => {
+    if (!isAutoMode && isLinkedMode && !qtyManuallyEdited && selectedOrderIds.size > 0) {
+      setManualQty(String(suggestedQty));
+    }
+  }, [selectedOrderIds.size]);
+
+  // Reset manual-edit flag when all orders are deselected (fresh start)
+  useEffect(() => {
+    if (selectedOrderIds.size === 0) setQtyManuallyEdited(false);
+  }, [selectedOrderIds.size]);
+
+  // createQty: auto mode → sum of checked orders; manual mode → what's in the input field.
+  const createQty = isAutoMode
+    ? Math.ceil(selectedOrdersQty)
+    : (parseFloat(manualQty.replace(',', '.')) || suggestedQty);
 
   const hasIngredients = item.ingredients.length > 0;
   const showCheckbox = !isCovered || (customQty != null && customQty > 0);
@@ -1076,7 +1101,7 @@ function PlanningItem({
                       </div>
                     ) : (
                       <div key={o.order_id} className="flex items-center gap-2.5 px-4 py-2">
-                        {isAutoMode && (
+                        {(isAutoMode || (productionMode ?? 'linked') === 'linked') && (
                           <input
                             type="checkbox"
                             className="h-3.5 w-3.5 accent-primary shrink-0 cursor-pointer"
@@ -1116,13 +1141,13 @@ function PlanningItem({
                         step="1"
                         className="h-9 w-24 rounded-lg border border-slate-300 bg-[#F2F2F7] px-2 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
                         value={manualQty}
-                        onChange={(e) => setManualQty(e.target.value)}
+                        onChange={(e) => { setManualQty(e.target.value); setQtyManuallyEdited(true); }}
                       />
                     )}
                     <button
                       type="button"
                       className="h-9 flex-1 rounded-lg bg-primary px-3 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-40"
-                      disabled={isAutoMode && selectedOrderIds.size === 0}
+                      disabled={(isAutoMode || isLinkedMode) && selectedOrderIds.size === 0}
                       onClick={() => onOpenModal(item.orders.filter((o) => selectedOrderIds.has(o.order_id)), createQty)}
                     >
                       Utwórz zlecenie ({n2.format(createQty)} {item.product_unit})
@@ -1671,6 +1696,7 @@ export function ProductionOrdersPage() {
                     draftInProd={draftInProd}
                     allInProduction={allFullyScheduled}
                     canManage={canProduction}
+                    productionMode={productionMode}
                     onToggle={() => toggleItem(item.recipe_id)}
                     selectedOrderIds={selectedOrderIdsByRecipe.get(item.recipe_id) ?? new Set()}
                     onSelectedOrderIdsChange={(ids) => setSelectedOrderIdsByRecipe((prev) => {
@@ -1727,6 +1753,7 @@ export function ProductionOrdersPage() {
                     canManage={canProduction}
                     isCovered
                     customQty={customQty}
+                    productionMode={productionMode}
                     onCustomQtyChange={(qty) => {
                       setCoveredCustomQties((prev) => {
                         const next = new Map(prev);

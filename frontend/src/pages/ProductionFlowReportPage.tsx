@@ -7,7 +7,8 @@
  */
 
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useProductionFlowQuery } from '@/query/use-production';
 import {
   ReportShell,
@@ -76,6 +77,112 @@ function StatusDot({ status }: { status: 'draft' | 'completed' }) {
     <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" title="Zakończone" />
   ) : (
     <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400" title="W toku" />
+  );
+}
+
+/* ── Column filter header ─────────────────────────────────────────── */
+
+type ColumnFilterOption = { value: string; label: string };
+
+function ColumnFilterHeader({
+  label,
+  options,
+  value,
+  onChange,
+  textValue,
+  onTextChange,
+  align = 'left',
+}: {
+  label: string;
+  options?: ColumnFilterOption[];
+  value?: string;
+  onChange?: (v: string) => void;
+  textValue?: string;
+  onTextChange?: (v: string) => void;
+  align?: 'left' | 'right';
+}) {
+  const [open, setOpen] = useState(false);
+  const [dropPos, setDropPos] = useState<{ top: number; left: number } | null>(null);
+  const ref = useRef<HTMLTableCellElement>(null);
+  const isActive = (value && value !== 'all') || (textValue && textValue !== '');
+
+  const openDropdown = useCallback(() => {
+    if (!ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    setDropPos({ top: rect.bottom + 4, left: rect.left });
+    setOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function handle(e: MouseEvent) {
+      const target = e.target as Node;
+      const dropEl = document.getElementById('col-filter-drop');
+      if (ref.current && !ref.current.contains(target) && dropEl && !dropEl.contains(target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handle);
+    return () => document.removeEventListener('mousedown', handle);
+  }, [open]);
+
+  const dropdown = open && dropPos && createPortal(
+    <div
+      id="col-filter-drop"
+      style={{ position: 'fixed', top: dropPos.top, left: dropPos.left, zIndex: 9999 }}
+      className="min-w-[160px] rounded-xl border border-slate-200 bg-white py-1 shadow-apple-md"
+    >
+      {onTextChange && (
+        <div className="px-3 py-1.5">
+          <input
+            autoFocus
+            type="text"
+            value={textValue ?? ''}
+            onChange={(e) => onTextChange(e.target.value)}
+            placeholder="Szukaj…"
+            className="w-full rounded-lg border border-slate-200 bg-[#F2F2F7] px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
+          />
+        </div>
+      )}
+      {options && onChange && options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          onClick={() => { onChange(opt.value); setOpen(false); }}
+          className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-slate-50 ${value === opt.value ? 'font-semibold text-primary' : 'text-slate-700'}`}
+        >
+          {value === opt.value ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-3 w-3 shrink-0 text-primary">
+              <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <span className="h-3 w-3 shrink-0" />
+          )}
+          {opt.label}
+        </button>
+      ))}
+    </div>,
+    document.body
+  );
+
+  return (
+    <th
+      ref={ref}
+      className={`relative py-2 pl-3 pr-2 text-[11px] font-semibold uppercase tracking-wide ${align === 'right' ? 'text-right' : 'text-left'}`}
+    >
+      <button
+        type="button"
+        onClick={() => open ? setOpen(false) : openDropdown()}
+        className={`inline-flex items-center gap-0.5 hover:text-primary transition-colors ${isActive ? 'text-primary' : 'text-slate-400'}`}
+      >
+        {label}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
+          className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {dropdown}
+    </th>
   );
 }
 
@@ -322,6 +429,47 @@ function ProductCard({ item }: { item: ProductFlowItem }) {
     }
   }
 
+  type PrdFilter = 'all' | 'has' | 'none';
+  type RwFilter  = 'all' | 'has' | 'none';
+  type PwFilter  = 'all' | 'has' | 'none';
+  type WzFilter  = 'all' | 'has' | 'none' | 'overdue';
+  type FvFilter  = 'all' | 'has' | 'none';
+  const [fZam, setFZam]       = useState('');
+  const [fKlient, setFKlient] = useState('');
+  const [fPrd, setFPrd]       = useState<PrdFilter>('all');
+  const [fRw, setFRw]         = useState<RwFilter>('all');
+  const [fPw, setFPw]         = useState<PwFilter>('all');
+  const [fWz, setFWz]         = useState<WzFilter>('all');
+  const [fFv, setFFv]         = useState<FvFilter>('all');
+
+  const filteredRows = rows.filter((row) => {
+    if (row.type === 'zapas') {
+      if (fZam || fKlient) return false;
+      if (fPrd === 'none') return false;
+      if (fRw === 'has' && !row.run.rw_id) return false;
+      if (fRw === 'none' && row.run.rw_id) return false;
+      if (fPw === 'has' && !row.run.pw_id) return false;
+      if (fPw === 'none' && row.run.pw_id) return false;
+      if (fWz === 'has' || fWz === 'none' || fWz === 'overdue') return false;
+      if (fFv === 'has' || fFv === 'none') return false;
+      return true;
+    }
+    const { so, run } = row;
+    if (fZam && !(so.order_number ?? '').toLowerCase().includes(fZam.toLowerCase())) return false;
+    if (fKlient && !(so.customer_name ?? '').toLowerCase().includes(fKlient.toLowerCase())) return false;
+    if (fPrd === 'none') return false;
+    if (fRw === 'has' && !run.rw_id) return false;
+    if (fRw === 'none' && run.rw_id) return false;
+    if (fPw === 'has' && !run.pw_id) return false;
+    if (fPw === 'none' && run.pw_id) return false;
+    if (fWz === 'has' && so.wz_docs.length === 0) return false;
+    if (fWz === 'none' && so.wz_docs.length > 0) return false;
+    if (fWz === 'overdue' && !so.alerts?.includes('delivery_overdue')) return false;
+    if (fFv === 'has' && so.invoices.length === 0) return false;
+    if (fFv === 'none' && so.invoices.length > 0) return false;
+    return true;
+  });
+
   return (
     <div className={`overflow-hidden rounded-2xl border bg-white md:rounded-3xl ${item.has_alerts ? 'border-amber-200' : 'border-slate-200'}`}>
       {/* Product header */}
@@ -393,19 +541,39 @@ function ProductCard({ item }: { item: ProductFlowItem }) {
                 {/* Column headers */}
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/60">
-                    <th className="py-2 pl-4 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">ZAM</th>
-                    <th className="py-2 pl-3 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Klient</th>
+                    <ColumnFilterHeader label="ZAM" textValue={fZam} onTextChange={setFZam} />
+                    <ColumnFilterHeader label="Klient" textValue={fKlient} onTextChange={setFKlient} />
                     <th className="py-2 pl-3 pr-4 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-400">Zamówiono</th>
-                    <th className="py-2 pl-3 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">PRD</th>
-                    <th className="py-2 pl-3 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">RW</th>
-                    <th className="py-2 pl-3 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">PW</th>
-                    <th className="py-2 pl-3 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">WZ</th>
-                    <th className="py-2 pl-3 pr-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">FV</th>
+                    <ColumnFilterHeader label="PRD" value={fPrd} onChange={(v) => setFPrd(v as PrdFilter)} options={[
+                      { value: 'all', label: 'Wszystkie' },
+                      { value: 'has', label: 'Ma PRD' },
+                      { value: 'none', label: 'Brak PRD' },
+                    ]} />
+                    <ColumnFilterHeader label="RW" value={fRw} onChange={(v) => setFRw(v as RwFilter)} options={[
+                      { value: 'all', label: 'Wszystkie' },
+                      { value: 'has', label: 'Ma RW' },
+                      { value: 'none', label: 'Brak RW' },
+                    ]} />
+                    <ColumnFilterHeader label="PW" value={fPw} onChange={(v) => setFPw(v as PwFilter)} options={[
+                      { value: 'all', label: 'Wszystkie' },
+                      { value: 'has', label: 'Ma PW' },
+                      { value: 'none', label: 'Brak PW' },
+                    ]} />
+                    <ColumnFilterHeader label="WZ" value={fWz} onChange={(v) => setFWz(v as WzFilter)} options={[
+                      { value: 'all', label: 'Wszystkie' },
+                      { value: 'has', label: 'Ma WZ' },
+                      { value: 'none', label: 'Brak WZ' },
+                      { value: 'overdue', label: 'Termin minął' },
+                    ]} />
+                    <ColumnFilterHeader label="FV" value={fFv} onChange={(v) => setFFv(v as FvFilter)} options={[
+                      { value: 'all', label: 'Wszystkie' },
+                      { value: 'has', label: 'Ma FV' },
+                      { value: 'none', label: 'Brak FV' },
+                    ]} />
                   </tr>
-
                 </thead>
                 <tbody>
-                  {rows.map((row, i) =>
+                  {filteredRows.map((row, i) =>
                     row.type === 'zapas' ? (
                       <NaZapasRow key={`zapas-${row.run.id}`} run={row.run} unit={unit} />
                     ) : (

@@ -420,6 +420,7 @@ function WorkflowSettingsSection({ companyId, canEdit }: WorkflowSettingsSection
       {isPending ? (
         <p className="text-sm text-slate-500">Ładowanie…</p>
       ) : (
+        <>
         <ul className="grid gap-3 lg:grid-cols-2">
           {rows.map((row) => {
             const enabled = settings?.[row.field] ?? false;
@@ -500,6 +501,7 @@ function WorkflowSettingsSection({ companyId, canEdit }: WorkflowSettingsSection
             })}
           </div>
         </div>
+        </>
       )}
 
       {/* Confirm dialog for auto_deliver_wz */}
