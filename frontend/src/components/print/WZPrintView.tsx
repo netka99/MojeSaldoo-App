@@ -305,18 +305,18 @@ function FoodLabelBlocks({ foodLabels }: { foodLabels: FoodLabelData[] }) {
                 <strong>{label.storage_conditions}</strong>
               </p>
             )}
-            <div className="wz-food-label-meta">
+            <div className="wz-food-label-meta" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '0 14px', marginTop: '2px' }}>
               {label.production_date && (
-                <p>Prod.: <span className="wz-food-label-dotted">{label.production_date}</span></p>
+                <p style={{ margin: 0, whiteSpace: 'nowrap' }}>Prod.: <span className="wz-food-label-dotted">{label.production_date}</span></p>
               )}
               {label.expiry_date && (
-                <p>Spoż. do: <span className="wz-food-label-dotted">{label.expiry_date}</span></p>
+                <p style={{ margin: 0, whiteSpace: 'nowrap' }}>Spoż. do: <span className="wz-food-label-dotted">{label.expiry_date}</span></p>
               )}
               {label.batch_number && (
-                <p>Partia: <span className="wz-food-label-dotted">{label.batch_number}</span></p>
+                <p style={{ margin: 0, whiteSpace: 'nowrap' }}>Partia: <span className="wz-food-label-dotted">{label.batch_number}</span></p>
               )}
-              {label.net_weight && <p>Netto: {label.net_weight}</p>}
-              {label.quantity && <p>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
+              {label.net_weight && <p style={{ margin: 0, whiteSpace: 'nowrap' }}>Netto: {label.net_weight}</p>}
+              {label.quantity && <p style={{ margin: 0, whiteSpace: 'nowrap' }}>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
             </div>
           </div>
         </div>
