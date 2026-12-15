@@ -89,6 +89,9 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
 
   function foodLabelsForPreview(preview: DeliveryDocumentPreviewPayload): FoodLabelData[] {
     if (labelsForPrint.length === 0) return [];
+    // If only one WZ — pass all labels directly (modal already filtered for this WZ)
+    if (previews.length === 1) return labelsForPrint;
+    // Multiple WZ — match by product name
     const names = new Set((preview.items ?? []).map((it) => it.product_name.trim().toLowerCase()));
     return labelsForPrint.filter((l) => names.has(l.product_name.trim().toLowerCase()));
   }

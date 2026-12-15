@@ -82,8 +82,13 @@ export function openPrintFrame({ title, rootId, element, extraStyles }: OpenPrin
       console.error('print() failed', e);
     }
   };
+  // Wait for React to finish rendering before printing.
+  // rAF x2 is enough for simple views; food labels add more DOM so we use
+  // a short setTimeout to let React flush and paint fully.
   iwin.requestAnimationFrame(() => {
-    iwin.requestAnimationFrame(runPrint);
+    iwin.requestAnimationFrame(() => {
+      iwin.setTimeout(runPrint, 150);
+    });
   });
 
   iwin.addEventListener(
