@@ -84,8 +84,8 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
   // If duplicate is on, each WZ appears twice (oryginał + kopia).
   // All strips are grouped into pages of `copies`.
   const duplicate = printSettings?.wz_print_duplicate ?? false;
-  // Food labels only make sense on full-page (copies=1) printouts, not compressed strips
-  const labelsForPrint = copies === 1 ? (foodLabels ?? []) : [];
+  // Food labels are always printed — on a separate page after the WZ strips when copies > 1
+  const labelsForPrint = foodLabels ?? [];
 
   function foodLabelsForPreview(preview: DeliveryDocumentPreviewPayload): FoodLabelData[] {
     if (labelsForPrint.length === 0) return [];
