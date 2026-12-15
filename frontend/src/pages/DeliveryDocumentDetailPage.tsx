@@ -1099,11 +1099,9 @@ export function DeliveryDocumentDetailPage() {
   };
 
   const onPrintWz = () => {
-    console.log('[onPrintWz] called, deliveryPreview=', deliveryPreview);
-    if (!deliveryPreview) { console.warn('[onPrintWz] no deliveryPreview, aborting'); return; }
+    if (!deliveryPreview) return;
     setPrintError(null);
     setFoodLabelModal({ previews: [deliveryPreview] });
-    console.log('[onPrintWz] foodLabelModal set');
   };
 
   const onAddReturns = async () => {
