@@ -30,7 +30,7 @@ import { authStorage } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 import { resolveCustomerIdFromSearch } from '@/lib/customer-picker-utils';
 import { cn } from '@/lib/utils';
-import { openWZPrintWindow } from '@/lib/openWZPrintWindow';
+import { WzFoodLabelPrintModal } from '@/components/features/WzFoodLabelPrintModal';
 import { AuditHistorySection } from '@/components/features/AuditHistorySection';
 import type { DeliveryDocument, DeliveryItem, LinkedZWDocument, PendingReturnItem, PzKorPayload } from '@/types';
 import type { Customer, Order, Product } from '@/types';
@@ -911,6 +911,7 @@ export function DeliveryDocumentDetailPage() {
   const [showKorForm, setShowKorForm] = useState(false);
   const [showCratesEdit, setShowCratesEdit] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
+  const [foodLabelModal, setFoodLabelModal] = useState<{ previews: import('@/types').DeliveryDocumentPreviewPayload[] } | null>(null);
 
   /* ── Crates (returnable packaging) ─────────────────────────── */
   const trackCrates = workflowSettings?.track_crates ?? false;
@@ -1100,8 +1101,7 @@ export function DeliveryDocumentDetailPage() {
   const onPrintWz = () => {
     if (!deliveryPreview) return;
     setPrintError(null);
-    const opened = openWZPrintWindow(deliveryPreview, { printSettings: workflowSettings });
-    if (!opened) setPrintError('Nie udało się otworzyć widoku drukowania. Odśwież stronę i spróbuj ponownie.');
+    setFoodLabelModal({ previews: [deliveryPreview] });
   };
 
   const onAddReturns = async () => {
@@ -1296,7 +1296,7 @@ export function DeliveryDocumentDetailPage() {
                     onClick={() => {
                       if (id) {
                         deliveryService.fetchPreview(id).then((preview) => {
-                          openWZPrintWindow(preview, { printSettings: workflowSettings });
+                          setFoodLabelModal({ previews: [preview] });
                         }).catch(() => {});
                       }
                     }}
@@ -2157,6 +2157,14 @@ export function DeliveryDocumentDetailPage() {
             </div>
           </div>
         </motion.div>
+      )}
+
+      {foodLabelModal && workflowSettings && (
+        <WzFoodLabelPrintModal
+          previews={foodLabelModal.previews}
+          workflowSettings={workflowSettings}
+          onClose={() => setFoodLabelModal(null)}
+        />
       )}
     </div>
   );
