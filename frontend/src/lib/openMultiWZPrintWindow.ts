@@ -116,6 +116,7 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
       pages.push(strips.slice(i, i + copies));
     }
     // For multi-copy mode: WZ strips first, then labels on a separate full page
+    const hasLabelsPage = allUniqueLabels.length > 0;
     element = createElement(
       'div',
       null,
@@ -124,7 +125,8 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
           'div',
           {
             key: pi,
-            className: 'wz-multi-page-break',
+            // page-break after every page except the last WZ page (labels page adds its own break)
+            className: (pi < pages.length - 1 || hasLabelsPage) ? 'wz-multi-page-break' : undefined,
           },
           createElement(
             'div',
