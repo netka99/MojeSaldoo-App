@@ -223,6 +223,15 @@
   text-align: center;
 }
 
+/* Food label page header (multi-copy mode) */
+.wz-food-label-page-header {
+  font-size: 11px;
+  font-weight: 700;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #000;
+}
+
 /* Food label blocks printed below WZ */
 .wz-food-labels {
   margin-top: 10px;

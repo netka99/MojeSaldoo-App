@@ -144,7 +144,10 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
         createElement(
           'div',
           { key: 'labels-page', className: 'wz-print-scope' },
-          createElement(FoodLabelsPage, { foodLabels: allUniqueLabels }),
+          createElement(FoodLabelsPage, {
+            foodLabels: allUniqueLabels,
+            wzNumbers: previews.map(p => p.document.document_number?.trim()).filter(Boolean) as string[],
+          }),
         ),
       ] : []),
     );

@@ -325,6 +325,15 @@ function FoodLabelBlocks({ foodLabels }: { foodLabels: FoodLabelData[] }) {
 }
 
 /** Standalone food label page — used in multi-copy mode where labels don't fit in strips. */
-export function FoodLabelsPage({ foodLabels }: { foodLabels: FoodLabelData[] }) {
-  return <FoodLabelBlocks foodLabels={foodLabels} />;
+export function FoodLabelsPage({ foodLabels, wzNumbers }: { foodLabels: FoodLabelData[]; wzNumbers?: string[] }) {
+  return (
+    <>
+      {wzNumbers && wzNumbers.length > 0 && (
+        <p className="wz-food-label-page-header">
+          Etykiety do: {wzNumbers.join(', ')}
+        </p>
+      )}
+      <FoodLabelBlocks foodLabels={foodLabels} />
+    </>
+  );
 }
