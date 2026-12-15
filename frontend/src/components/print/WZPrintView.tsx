@@ -275,44 +275,56 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
       <footer className="wz-print-footer">Wygenerowano przez MojeSaldoo</footer>
 
       {foodLabels && foodLabels.length > 0 && (
-        <div className="wz-food-labels">
-          <div className="wz-food-label-cut">✂ — — — — — — — — — — — — — — — — — — — — — — — — — — — — — — —</div>
-          {foodLabels.map((label, i) => (
-            <div key={i} className="wz-food-label-block">
-              <p className="wz-food-label-name">{label.product_name}</p>
-              <div className="wz-food-label-body">
-                {label.ingredients && (
-                  <p className="wz-food-label-row">
-                    <strong>Składniki:</strong> {label.ingredients}
-                  </p>
-                )}
-                {label.nutritional_info && (
-                  <p className="wz-food-label-row">
-                    <strong>Wartość odżywcza w 100g:</strong> {label.nutritional_info}
-                  </p>
-                )}
-                {label.storage_conditions && (
-                  <p className="wz-food-label-row wz-food-label-storage">
-                    <strong>{label.storage_conditions}</strong>
-                  </p>
-                )}
-                <div className="wz-food-label-meta">
-                  {label.production_date && (
-                    <p>Data produkcji: <span className="wz-food-label-dotted">{label.production_date}</span></p>
-                  )}
-                  {label.expiry_date && (
-                    <p>Należy spożyć do / nr partii: <span className="wz-food-label-dotted">{label.expiry_date}{label.batch_number ? ` / ${label.batch_number}` : ''}</span></p>
-                  )}
-                  <div className="wz-food-label-meta-row">
-                    {label.net_weight && <p>Masa netto: {label.net_weight}</p>}
-                    {label.quantity && <p>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <FoodLabelBlocks foodLabels={foodLabels} />
       )}
     </div>
   );
+}
+
+/** Reusable food label blocks — used both inline (after WZ) and standalone (separate page). */
+function FoodLabelBlocks({ foodLabels }: { foodLabels: FoodLabelData[] }) {
+  return (
+    <div className="wz-food-labels">
+      <div className="wz-food-label-cut">✂ — — — — — — — — — — — — — — — — — — — — — — — — — — — — — — —</div>
+      {foodLabels.map((label, i) => (
+        <div key={i} className="wz-food-label-block">
+          <p className="wz-food-label-name">{label.product_name}</p>
+          <div className="wz-food-label-body">
+            {label.ingredients && (
+              <p className="wz-food-label-row">
+                <strong>Składniki:</strong> {label.ingredients}
+              </p>
+            )}
+            {label.nutritional_info && (
+              <p className="wz-food-label-row">
+                <strong>Wartość odżywcza w 100g:</strong> {label.nutritional_info}
+              </p>
+            )}
+            {label.storage_conditions && (
+              <p className="wz-food-label-row wz-food-label-storage">
+                <strong>{label.storage_conditions}</strong>
+              </p>
+            )}
+            <div className="wz-food-label-meta">
+              {label.production_date && (
+                <p>Data produkcji: <span className="wz-food-label-dotted">{label.production_date}</span></p>
+              )}
+              {label.expiry_date && (
+                <p>Należy spożyć do / nr partii: <span className="wz-food-label-dotted">{label.expiry_date}{label.batch_number ? ` / ${label.batch_number}` : ''}</span></p>
+              )}
+              <div className="wz-food-label-meta-row">
+                {label.net_weight && <p>Masa netto: {label.net_weight}</p>}
+                {label.quantity && <p>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Standalone food label page — used in multi-copy mode where labels don't fit in strips. */
+export function FoodLabelsPage({ foodLabels }: { foodLabels: FoodLabelData[] }) {
+  return <FoodLabelBlocks foodLabels={foodLabels} />;
 }

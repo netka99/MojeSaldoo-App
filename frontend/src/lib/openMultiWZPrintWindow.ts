@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { WZPrintView, type WzPrintSettings, type FoodLabelData } from '@/components/print/WZPrintView';
+import { WZPrintView, FoodLabelsPage, type WzPrintSettings, type FoodLabelData } from '@/components/print/WZPrintView';
 import { openPrintFrame } from '@/lib/printFrame';
 import type { DeliveryDocumentPreviewPayload } from '@/types';
 
@@ -96,6 +96,18 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
     return labelsForPrint.filter((l) => names.has(l.product_name.trim().toLowerCase()));
   }
 
+  // Collect all unique labels across all previews for separate-page printing
+  const allUniqueLabels: FoodLabelData[] = [];
+  if (labelsForPrint.length > 0) {
+    const seen = new Set<string>();
+    for (const preview of previews) {
+      for (const label of foodLabelsForPreview(preview)) {
+        const k = label.product_name.trim().toLowerCase();
+        if (!seen.has(k)) { seen.add(k); allUniqueLabels.push(label); }
+      }
+    }
+  }
+
   let element;
   if (copies > 1) {
     const strips = duplicate ? previews.flatMap(p => [p, p]) : previews;
@@ -103,6 +115,7 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
     for (let i = 0; i < strips.length; i += copies) {
       pages.push(strips.slice(i, i + copies));
     }
+    // For multi-copy mode: WZ strips first, then labels on a separate full page
     element = createElement(
       'div',
       null,
@@ -111,7 +124,7 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
           'div',
           {
             key: pi,
-            className: pi < pages.length - 1 ? 'wz-multi-page-break' : undefined,
+            className: 'wz-multi-page-break',
           },
           createElement(
             'div',
@@ -124,6 +137,14 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
           ),
         ),
       ),
+      // Labels on a separate page (full A4, no WZ content)
+      ...(allUniqueLabels.length > 0 ? [
+        createElement(
+          'div',
+          { key: 'labels-page', className: 'wz-print-scope' },
+          createElement(FoodLabelsPage, { foodLabels: allUniqueLabels }),
+        ),
+      ] : []),
     );
   } else {
     const strips = duplicate ? previews.flatMap(p => [p, p]) : previews;
