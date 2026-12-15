@@ -273,7 +273,6 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
         )}
       </section>
 
-      <footer className="wz-print-footer" />
 
       {foodLabels && foodLabels.length > 0 && (
         <FoodLabelBlocks foodLabels={foodLabels} />
