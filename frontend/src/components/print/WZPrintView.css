@@ -214,13 +214,15 @@
   font-size: 10px;
 }
 
+.wz-print-generated {
+  font-size: 8px;
+  color: #888;
+  margin: 0 0 4px;
+  text-align: right;
+}
+
 .wz-print-footer {
-  margin-top: 10px;
-  padding-top: 6px;
-  border-top: 1px solid #000;
-  font-size: 9px;
-  color: #222;
-  text-align: center;
+  display: none;
 }
 
 /* Food label page header (multi-copy mode) */
@@ -237,13 +239,6 @@
   margin-top: 6px;
 }
 
-.wz-food-label-cut {
-  font-size: 8px;
-  color: #888;
-  letter-spacing: 0.3px;
-  margin: 0 0 4px;
-  line-height: 1;
-}
 
 .wz-food-label-block {
   border: 1px solid #000;

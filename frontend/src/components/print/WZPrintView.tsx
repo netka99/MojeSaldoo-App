@@ -120,6 +120,7 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
 
   return (
     <div className="wz-print-scope" data-testid="wz-print-root">
+      <p className="wz-print-generated">Wygenerowano przez MojeSaldoo</p>
       <header className="wz-print-title-block">
         <div className="wz-print-title-row">
           <h1 className="wz-print-title">{typeLabel}</h1>
@@ -272,7 +273,7 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
         )}
       </section>
 
-      <footer className="wz-print-footer">Wygenerowano przez MojeSaldoo</footer>
+      <footer className="wz-print-footer" />
 
       {foodLabels && foodLabels.length > 0 && (
         <FoodLabelBlocks foodLabels={foodLabels} />
@@ -285,7 +286,6 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
 function FoodLabelBlocks({ foodLabels }: { foodLabels: FoodLabelData[] }) {
   return (
     <div className="wz-food-labels">
-      <div className="wz-food-label-cut">✂ — — — — — — — — — — — — — — — — — — — — — — — — — — — — — — —</div>
       {foodLabels.map((label, i) => (
         <div key={i} className="wz-food-label-block">
           <p className="wz-food-label-name">{label.product_name}</p>
