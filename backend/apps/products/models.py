@@ -93,6 +93,47 @@ class Product(models.Model):
         help_text="Target gross margin %. price_net is auto-suggested as avg_cost × (1 + markup/100).",
     )
     is_active = models.BooleanField(default=True)
+
+    # Food label fields — optional, only relevant for food/catering products
+    ingredients = models.TextField(
+        blank=True,
+        null=True,
+        help_text="Skład produktu (ingredients list for food labelling).",
+    )
+    nutritional_info = models.TextField(
+        blank=True,
+        null=True,
+        help_text="Wartość odżywcza w 100g produktu (free-form text).",
+    )
+    storage_conditions = models.TextField(
+        blank=True,
+        null=True,
+        help_text="Warunki przechowywania, np. 'Przechowywać w temp. min +65°C'.",
+    )
+    net_weight = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        help_text="Masa netto, np. '230 g/szt.'",
+    )
+    BATCH_FORMAT_DATE = "production_date"
+    BATCH_FORMAT_WZ = "wz_number"
+    BATCH_FORMAT_SKU_DATE = "sku_date"
+    BATCH_FORMAT_MANUAL = "manual"
+    BATCH_FORMAT_CHOICES = [
+        (BATCH_FORMAT_DATE, "Data produkcji (31.07.2026)"),
+        (BATCH_FORMAT_WZ, "Numer WZ (WZ/2026/047)"),
+        (BATCH_FORMAT_SKU_DATE, "SKU + data (KART/31.07.2026)"),
+        (BATCH_FORMAT_MANUAL, "Ręcznie (wpisywane przed drukiem)"),
+    ]
+    batch_number_format = models.CharField(
+        max_length=20,
+        choices=BATCH_FORMAT_CHOICES,
+        blank=True,
+        null=True,
+        help_text="Format numeru partii generowanego przy druku WZ.",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

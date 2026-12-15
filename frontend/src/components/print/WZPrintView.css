@@ -223,6 +223,72 @@
   text-align: center;
 }
 
+/* Food label blocks printed below WZ */
+.wz-food-labels {
+  margin-top: 10px;
+}
+
+.wz-food-label-cut {
+  font-size: 9px;
+  color: #666;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.wz-food-label-block {
+  border: 1px solid #000;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  font-size: 10px;
+  line-height: 1.45;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.wz-food-label-name {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0 0 4px;
+}
+
+.wz-food-label-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wz-food-label-row {
+  margin: 0;
+}
+
+.wz-food-label-storage {
+  margin-top: 2px;
+}
+
+.wz-food-label-meta {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wz-food-label-meta p {
+  margin: 0;
+}
+
+.wz-food-label-meta-row {
+  display: flex;
+  gap: 16px;
+}
+
+.wz-food-label-dotted {
+  display: inline-block;
+  min-width: 100px;
+  border-bottom: 1px dotted #333;
+}
+
 @media print {
   body * {
     visibility: hidden;

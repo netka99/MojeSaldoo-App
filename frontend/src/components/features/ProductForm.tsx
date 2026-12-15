@@ -55,6 +55,12 @@ export const productFormSchema = z.object({
   markup_percent: optionalDecimalStr,
   avg_cost_manual: optionalCostStr,
   is_active: z.boolean(),
+  // Food label fields
+  ingredients: z.string().max(5000),
+  nutritional_info: z.string().max(5000),
+  storage_conditions: z.string().max(1000),
+  net_weight: z.string().max(50),
+  batch_number_format: z.enum(['production_date', 'wz_number', 'sku_date', 'manual', '']),
 });
 
 export type ProductFormValues = z.infer<typeof productFormSchema>;
@@ -78,6 +84,11 @@ const EMPTY_PRODUCT_DEFAULTS: ProductFormValues = {
   markup_percent: '',
   avg_cost_manual: '',
   is_active: true,
+  ingredients: '',
+  nutritional_info: '',
+  storage_conditions: '',
+  net_weight: '',
+  batch_number_format: '',
 };
 
 const EMPTY_SERVICE_DEFAULTS: ProductFormValues = {
@@ -89,6 +100,8 @@ const EMPTY_SERVICE_DEFAULTS: ProductFormValues = {
   min_stock_alert: '0',
   shelf_life_days: '',
 };
+// suppress unused warning — used implicitly via reset
+void EMPTY_SERVICE_DEFAULTS;
 
 const VAT_PRESETS = ['0', '5', '8', '23'] as const;
 
@@ -120,6 +133,11 @@ function productToFormDefaults(product: Product): ProductFormValues {
         ? (product.avg_cost != null ? String(product.avg_cost) : '')
         : '',
     is_active: product.is_active,
+    ingredients: product.ingredients ?? '',
+    nutritional_info: product.nutritional_info ?? '',
+    storage_conditions: product.storage_conditions ?? '',
+    net_weight: product.net_weight ?? '',
+    batch_number_format: product.batch_number_format ?? '',
   };
 }
 
@@ -149,6 +167,11 @@ function formValuesToProductWrite(values: ProductFormValues, id?: string): Produ
     avg_cost_updated_at: null,
     last_cost: null,
     is_active: values.is_active,
+    ingredients: values.ingredients.trim() ? values.ingredients.trim() : null,
+    nutritional_info: values.nutritional_info.trim() ? values.nutritional_info.trim() : null,
+    storage_conditions: values.storage_conditions.trim() ? values.storage_conditions.trim() : null,
+    net_weight: values.net_weight.trim() ? values.net_weight.trim() : null,
+    batch_number_format: (values.batch_number_format || null) as ProductWrite['batch_number_format'],
   };
 }
 
@@ -214,6 +237,21 @@ function IconHash(props: SVGProps<SVGSVGElement>) {
       <line x1="4" y1="15" x2="20" y2="15" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
       <line x1="10" y1="3" x2="8" y2="21" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
       <line x1="16" y1="3" x2="14" y2="21" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconLabel(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden {...props}>
+      <path
+        d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <line x1="7" y1="7" x2="7.01" y2="7" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
     </svg>
   );
 }
@@ -359,6 +397,7 @@ export function ProductForm({
   const [removeImage, setRemoveImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [codesOpen, setCodesOpen] = useState(false);
+  const [foodLabelOpen, setFoodLabelOpen] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -447,6 +486,13 @@ export function ProductForm({
   const watchedSku = useWatch({ control, name: 'sku' });
   const watchedBarcode = useWatch({ control, name: 'barcode' });
   const hasAnyCodes = !!(watchedPkwiu?.trim() || watchedSku?.trim() || watchedBarcode?.trim());
+
+  const watchedIngredients = useWatch({ control, name: 'ingredients' });
+  const watchedNutritionalInfo = useWatch({ control, name: 'nutritional_info' });
+  const watchedStorageConditions = useWatch({ control, name: 'storage_conditions' });
+  const watchedNetWeight = useWatch({ control, name: 'net_weight' });
+  const watchedBatchFormat = useWatch({ control, name: 'batch_number_format' });
+  const hasFoodLabel = !!(watchedIngredients?.trim() || watchedNutritionalInfo?.trim() || watchedStorageConditions?.trim() || watchedNetWeight?.trim());
 
   return (
     <form noValidate onSubmit={submit} className="space-y-3 pb-4">
@@ -901,7 +947,155 @@ export function ProductForm({
         )}
       </div>
 
-      {/* 6. is_active toggle */}
+      {/* 6. Etykieta spożywcza — accordion */}
+      {!isService && (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white md:rounded-3xl">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-slate-50/60"
+            onClick={() => setFoodLabelOpen((o) => !o)}
+            aria-expanded={foodLabelOpen}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <IconLabel className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Etykieta spożywcza</p>
+                <p className="text-xs text-slate-500">Skład, wartości odżywcze — drukowane pod WZ</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasFoodLabel && (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                  ustawione
+                </span>
+              )}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden
+                className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform', foodLabelOpen && 'rotate-180')}
+              >
+                <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+          </button>
+          {foodLabelOpen && (
+            <div className="space-y-3 border-t border-slate-200 px-4 pb-4 pt-3">
+              <label className="block" htmlFor="food-ingredients">
+                <span className="mb-1.5 block text-sm font-medium text-slate-800">Skład</span>
+                <textarea
+                  id="food-ingredients"
+                  placeholder="np. ziemniaki, mięso wieprzowe mielone z łopatki, czosnek, sól…"
+                  className={cn(
+                    'field-ios-tall min-h-[5rem] resize-y',
+                    watchedIngredients?.trim()
+                      ? 'border-solid border-[#D4D2EE] bg-white'
+                      : 'border-dashed border-[#D4D2EE] bg-white placeholder:text-slate-500',
+                  )}
+                  {...register('ingredients')}
+                />
+                <p className="mt-1.5 text-xs text-slate-500">Pełna lista składników zgodna z rozporządzeniem UE 1169/2011</p>
+              </label>
+
+              <label className="block" htmlFor="food-nutritional">
+                <span className="mb-1.5 block text-sm font-medium text-slate-800">Wartość odżywcza w 100g</span>
+                <textarea
+                  id="food-nutritional"
+                  placeholder="np. 949 kJ/227 kcal, tłuszcz 7,0g, węglowodany 35,4g, białko 6,1g, sól 2,1g"
+                  className={cn(
+                    'field-ios-tall min-h-[4rem] resize-y',
+                    watchedNutritionalInfo?.trim()
+                      ? 'border-solid border-[#D4D2EE] bg-white'
+                      : 'border-dashed border-[#D4D2EE] bg-white placeholder:text-slate-500',
+                  )}
+                  {...register('nutritional_info')}
+                />
+              </label>
+
+              <label className="block" htmlFor="food-storage">
+                <span className="mb-1.5 block text-sm font-medium text-slate-800">Warunki przechowywania</span>
+                <input
+                  id="food-storage"
+                  type="text"
+                  placeholder="np. Przechowywać w temperaturze minimum +65°C"
+                  className={cn(
+                    'field-ios',
+                    watchedStorageConditions?.trim()
+                      ? 'border-solid border-[#D4D2EE] bg-white'
+                      : 'border-dashed border-[#D4D2EE] bg-white placeholder:text-slate-500',
+                  )}
+                  {...register('storage_conditions')}
+                />
+              </label>
+
+              <label className="block" htmlFor="food-net-weight">
+                <span className="mb-1.5 block text-sm font-medium text-slate-800">Masa netto</span>
+                <input
+                  id="food-net-weight"
+                  type="text"
+                  placeholder="np. 230 g/szt."
+                  className={cn(
+                    'field-ios',
+                    watchedNetWeight?.trim()
+                      ? 'border-solid border-[#D4D2EE] bg-white'
+                      : 'border-dashed border-[#D4D2EE] bg-white placeholder:text-slate-500',
+                  )}
+                  {...register('net_weight')}
+                />
+              </label>
+
+              <div>
+                <p className="mb-1.5 text-sm font-medium text-slate-800">Format numeru partii</p>
+                <p className="mb-2 text-xs text-slate-500">Domyślnie z ustawień firmy — możesz nadpisać per produkt</p>
+                <Controller
+                  name="batch_number_format"
+                  control={control}
+                  render={({ field }) => (
+                    <div className="grid grid-cols-2 gap-2">
+                      {([
+                        { value: '', label: 'Z ustawień firmy' },
+                        { value: 'production_date', label: 'Data produkcji', example: '31.07.2026' },
+                        { value: 'wz_number', label: 'Numer WZ', example: 'WZ/2026/047' },
+                        { value: 'sku_date', label: 'SKU + data', example: 'KART/31.07.2026' },
+                        { value: 'manual', label: 'Ręcznie', example: 'wpisywane przed drukiem' },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={field.value === opt.value}
+                          onClick={() => field.onChange(opt.value)}
+                          className={cn(
+                            'flex flex-col items-start rounded-xl border px-3 py-2 text-left text-sm transition-colors',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+                            field.value === opt.value
+                              ? 'border-primary bg-primary/5 text-slate-900'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-primary/40',
+                            opt.value === '' && 'col-span-2',
+                          )}
+                        >
+                          <span className="font-medium">{opt.label}</span>
+                          {'example' in opt && (
+                            <span className="mt-0.5 text-xs text-slate-500">{opt.example}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                />
+                {watchedBatchFormat && watchedBatchFormat !== '' && (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    To ustawienie nadpisuje domyślny format z ustawień firmy tylko dla tego produktu.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 7. is_active toggle */}
       <Controller
         name="is_active"
         control={control}

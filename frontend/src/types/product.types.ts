@@ -30,6 +30,13 @@ export interface Product {
   avg_cost_updated_at: string | null;
   last_cost: string | number | null;
   is_active: boolean;
+  /** Food label fields — optional, only relevant for food/catering products. */
+  ingredients: string | null;
+  nutritional_info: string | null;
+  storage_conditions: string | null;
+  net_weight: string | null;
+  /** How batch number is generated for WZ food label print. */
+  batch_number_format: 'production_date' | 'wz_number' | 'sku_date' | 'manual' | null;
   /** Absolute URL of the 128px thumbnail, or null when the product has no photo. */
   image_url?: string | null;
   /** Sum of `quantity_available` across all company warehouses; from list/detail API. */

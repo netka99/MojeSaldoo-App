@@ -551,7 +551,7 @@ function WzPrintSettingsSection({ companyId, canEdit }: { companyId: string; can
   if (isPending) return <p className="text-sm text-slate-400">Ładowanie…</p>;
   if (isError || !settings) return <p className="text-sm text-destructive">Błąd ładowania ustawień.</p>;
 
-  const save = async (patch: Partial<{ wz_print_copies: 1 | 2 | 3; wz_print_show_prices: boolean; wz_print_show_returns: boolean }>) => {
+  const save = async (patch: Partial<{ wz_print_copies: 1 | 2 | 3; wz_print_show_prices: boolean; wz_print_show_returns: boolean; wz_food_label_batch_format: 'production_date' | 'wz_number' | 'sku_date' | 'manual' }>) => {
     if (!canEdit) return;
     setSaveError(null);
     try {
@@ -637,6 +637,36 @@ function WzPrintSettingsSection({ companyId, canEdit }: { companyId: string; can
               <span className={cn('pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200', settings[field] ? 'translate-x-5' : 'translate-x-0')} />
             </button>
           </div>
+        ))}
+      </div>
+
+      {/* Batch number format for food label */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="px-4 py-3 border-b border-slate-100">
+          <p className="text-sm font-medium text-slate-800">Format numeru partii (etykieta spożywcza)</p>
+          <p className="text-xs text-slate-500">Domyślny format numeru partii drukowanego na etykiecie pod WZ. Można nadpisać per produkt.</p>
+        </div>
+        {([
+          { value: 'production_date' as const, label: 'Data produkcji', example: '31.07.2026' },
+          { value: 'wz_number' as const, label: 'Numer WZ', example: 'WZ/2026/047' },
+          { value: 'sku_date' as const, label: 'SKU + data', example: 'KART/31.07.2026' },
+          { value: 'manual' as const, label: 'Ręcznie', example: 'wpisywane przed każdym drukiem' },
+        ]).map(({ value, label, example }) => (
+          <label key={value} className={cn('flex cursor-pointer items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 last:border-0', !canEdit && 'cursor-default opacity-60')}>
+            <div>
+              <p className="text-sm font-medium text-slate-800">{label}</p>
+              <p className="text-xs text-slate-400">{example}</p>
+            </div>
+            <input
+              type="radio"
+              name="wz_food_label_batch_format"
+              value={value}
+              checked={settings.wz_food_label_batch_format === value}
+              disabled={!canEdit || updateMutation.isPending}
+              onChange={() => void save({ wz_food_label_batch_format: value })}
+              className="accent-primary h-4 w-4 shrink-0"
+            />
+          </label>
         ))}
       </div>
     </section>

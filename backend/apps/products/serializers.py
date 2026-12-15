@@ -47,6 +47,11 @@ class ProductSerializer(serializers.ModelSerializer):
             "avg_cost_updated_at",
             "is_active",
             "stock_total",
+            "ingredients",
+            "nutritional_info",
+            "storage_conditions",
+            "net_weight",
+            "batch_number_format",
             "created_at",
             "updated_at",
         ]

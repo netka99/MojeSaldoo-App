@@ -450,6 +450,27 @@ class CompanyWorkflowSettings(models.Model):
         ),
     )
 
+    # --- Food label / WZ etykieta settings ---
+    WZ_BATCH_FORMAT_DATE = "production_date"
+    WZ_BATCH_FORMAT_WZ = "wz_number"
+    WZ_BATCH_FORMAT_SKU_DATE = "sku_date"
+    WZ_BATCH_FORMAT_MANUAL = "manual"
+    WZ_BATCH_FORMAT_CHOICES = [
+        (WZ_BATCH_FORMAT_DATE, "Data produkcji (31.07.2026)"),
+        (WZ_BATCH_FORMAT_WZ, "Numer WZ (WZ/2026/047)"),
+        (WZ_BATCH_FORMAT_SKU_DATE, "SKU + data (KART/31.07.2026)"),
+        (WZ_BATCH_FORMAT_MANUAL, "Ręcznie (wpisywane przed drukiem)"),
+    ]
+    wz_food_label_batch_format = models.CharField(
+        max_length=20,
+        choices=WZ_BATCH_FORMAT_CHOICES,
+        default=WZ_BATCH_FORMAT_DATE,
+        help_text=(
+            "Default batch number format for food label printed below WZ. "
+            "Can be overridden per product via Product.batch_number_format."
+        ),
+    )
+
     # Timestamps tracking when each boolean flag was last changed (None = never changed).
     orders_required_changed_at = models.DateTimeField(null=True, blank=True)
     wz_required_before_invoice_changed_at = models.DateTimeField(null=True, blank=True)

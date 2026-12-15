@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { WZPrintView, type WzPrintSettings } from '@/components/print/WZPrintView';
+import { WZPrintView, type WzPrintSettings, type FoodLabelData } from '@/components/print/WZPrintView';
 import { openPrintFrame } from '@/lib/printFrame';
 import type { DeliveryDocumentPreviewPayload } from '@/types';
 
@@ -70,7 +70,7 @@ function buildExtraStyles(copies: 1 | 2 | 3): string {
   `;
 }
 
-export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[], printSettings?: WzPrintSettings): boolean {
+export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[], printSettings?: WzPrintSettings, foodLabels?: FoodLabelData[]): boolean {
   if (previews.length === 0) return false;
 
   const copies: 1 | 2 | 3 = (printSettings?.wz_print_copies === 3) ? 3 : (printSettings?.wz_print_copies === 2) ? 2 : 1;
@@ -84,6 +84,15 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
   // If duplicate is on, each WZ appears twice (oryginał + kopia).
   // All strips are grouped into pages of `copies`.
   const duplicate = printSettings?.wz_print_duplicate ?? false;
+  // Food labels only make sense on full-page (copies=1) printouts, not compressed strips
+  const labelsForPrint = copies === 1 ? (foodLabels ?? []) : [];
+
+  function foodLabelsForPreview(preview: DeliveryDocumentPreviewPayload): FoodLabelData[] {
+    if (labelsForPrint.length === 0) return [];
+    const names = new Set((preview.items ?? []).map((it) => it.product_name.trim().toLowerCase()));
+    return labelsForPrint.filter((l) => names.has(l.product_name.trim().toLowerCase()));
+  }
+
   let element;
   if (copies > 1) {
     const strips = duplicate ? previews.flatMap(p => [p, p]) : previews;
@@ -125,7 +134,7 @@ export function openMultiWZPrintWindow(previews: DeliveryDocumentPreviewPayload[
             key: `${preview.document.id}-${i}`,
             className: i < strips.length - 1 ? 'wz-multi-page-break' : undefined,
           },
-          createElement(WZPrintView, { preview, printSettings }),
+          createElement(WZPrintView, { preview, printSettings, foodLabels: foodLabelsForPreview(preview) }),
         ),
       ),
     );

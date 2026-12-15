@@ -265,6 +265,7 @@ class CompanyWorkflowSettingsSerializer(UUIDModelSerializer):
             "wz_print_show_returns",
             "track_crates",
             "production_mode",
+            "wz_food_label_batch_format",
         ]
         read_only_fields = [
             "orders_required_changed_at",

@@ -171,6 +171,7 @@ export interface CompanyWorkflowSettings {
   wz_print_show_returns: boolean;
   track_crates: boolean;
   production_mode: 'linked' | 'stock';
+  wz_food_label_batch_format: 'production_date' | 'wz_number' | 'sku_date' | 'manual';
 }
 
 export interface CompanyWrite {

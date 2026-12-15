@@ -13,6 +13,8 @@ import { authStorage } from '@/services/api';
 import { deliveryService } from '@/services/delivery.service';
 import { DELIVERY_STATUS_LABELS_PL, deliveryStatusFilterOptions } from '@/constants/deliveryStatusPl';
 import { openMultiWZPrintWindow } from '@/lib/openMultiWZPrintWindow';
+import { WzFoodLabelPrintModal } from '@/components/features/WzFoodLabelPrintModal';
+import { useAllProductsQuery } from '@/query/use-products';
 import { ReportExpandIcon, reportPresetClass } from '@/lib/reportSurface';
 import { cn } from '@/lib/utils';
 import type { DeliveryDocument, DeliveryDocumentStatus, DeliveryDocumentType, DeliveryItem, UserPermissions } from '@/types';
@@ -1166,6 +1168,8 @@ export function DeliveryDocumentsPageContent() {
   const viewMode = (searchParams.get('view') as ViewMode | null) ?? 'list';
   const setViewMode = (m: ViewMode) => setSearchParams((p) => { const n = new URLSearchParams(p); n.set('view', m); return n; }, { replace: true });
   const [printMode, setPrintMode] = useState(false);
+  const [foodLabelModal, setFoodLabelModal] = useState<{ previews: import('@/types').DeliveryDocumentPreviewPayload[] } | null>(null);
+  const { data: allProductsData } = useAllProductsQuery();
   const [printSelectedIds, setPrintSelectedIds] = useState<Set<string>>(() => new Set());
   const [isPrinting, setIsPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -1348,8 +1352,24 @@ export function DeliveryDocumentsPageContent() {
     setPrintError(null);
     try {
       const previews = await Promise.all(ids.map((id) => deliveryService.fetchPreview(id)));
-      openMultiWZPrintWindow(previews, workflowSettings);
-      exitPrintMode();
+      // Check if any product in these WZ docs has food label data
+      const allProducts = allProductsData?.results ?? [];
+      const hasAnyFoodLabel = previews.some((preview) =>
+        (preview.items ?? []).some((item) =>
+          allProducts.some(
+            (p) =>
+              p.name.trim().toLowerCase() === item.product_name.trim().toLowerCase() &&
+              p.ingredients,
+          ),
+        ),
+      );
+      if (hasAnyFoodLabel) {
+        setFoodLabelModal({ previews });
+        exitPrintMode();
+      } else {
+        openMultiWZPrintWindow(previews, workflowSettings);
+        exitPrintMode();
+      }
     } catch (e) {
       setPrintError(e instanceof Error ? e.message : 'Błąd pobierania danych');
     } finally {
@@ -1370,6 +1390,29 @@ export function DeliveryDocumentsPageContent() {
               <>
                 <Button type="button" className="w-full sm:w-auto" disabled={printSelectedIds.size === 0 || isPrinting} onClick={() => void handlePrint()}>
                   {isPrinting ? 'Pobieranie…' : `Drukuj (${printSelectedIds.size})`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  disabled={printSelectedIds.size === 0 || isPrinting}
+                  onClick={async () => {
+                    const ids = [...printSelectedIds];
+                    if (ids.length === 0) return;
+                    setIsPrinting(true);
+                    setPrintError(null);
+                    try {
+                      const previews = await Promise.all(ids.map((id) => deliveryService.fetchPreview(id)));
+                      setFoodLabelModal({ previews });
+                      exitPrintMode();
+                    } catch (e) {
+                      setPrintError(e instanceof Error ? e.message : 'Błąd pobierania danych');
+                    } finally {
+                      setIsPrinting(false);
+                    }
+                  }}
+                >
+                  Edytuj przed drukiem
                 </Button>
                 <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={exitPrintMode} disabled={isPrinting}>Anuluj</Button>
               </>
@@ -1783,6 +1826,15 @@ export function DeliveryDocumentsPageContent() {
           wz={quickReturnWz}
           onClose={() => setQuickReturnWz(null)}
           onSaved={() => { setQuickReturnWz(null); void refetch(); }}
+        />
+      )}
+
+      {foodLabelModal && workflowSettings && (
+        <WzFoodLabelPrintModal
+          previews={foodLabelModal.previews}
+          allProducts={allProductsData?.results ?? []}
+          workflowSettings={workflowSettings}
+          onClose={() => setFoodLabelModal(null)}
         />
       )}
     </div>

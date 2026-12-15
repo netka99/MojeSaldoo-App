@@ -56,14 +56,30 @@ export type WzPrintSettings = {
   wz_print_show_returns?: boolean;
 };
 
+/** Data for a single product's food label block printed below the WZ. */
+export type FoodLabelData = {
+  product_name: string;
+  ingredients: string;
+  nutritional_info: string;
+  storage_conditions: string;
+  net_weight: string;
+  production_date: string;
+  expiry_date: string;
+  batch_number: string;
+  quantity: string;
+  unit: string;
+};
+
 export type WZPrintViewProps = {
   preview: DeliveryDocumentPreviewPayload;
   /** Imię i nazwisko / stanowisko osoby wystawiającej (API nie zwraca imienia użytkownika). */
   issuedByName?: string;
   printSettings?: WzPrintSettings;
+  /** Food label blocks to print below the WZ — one per product that has label data. */
+  foodLabels?: FoodLabelData[];
 };
 
-export function WZPrintView({ preview, issuedByName, printSettings }: WZPrintViewProps) {
+export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }: WZPrintViewProps) {
   const showPrices = printSettings?.wz_print_show_prices ?? false;
   const showReturns = printSettings?.wz_print_show_returns ?? true;
   const { document: doc, company, customer, supplier, from_warehouse, to_warehouse, items, return_documents = [] } = preview;
@@ -257,6 +273,46 @@ export function WZPrintView({ preview, issuedByName, printSettings }: WZPrintVie
       </section>
 
       <footer className="wz-print-footer">Wygenerowano przez MojeSaldoo</footer>
+
+      {foodLabels && foodLabels.length > 0 && (
+        <div className="wz-food-labels">
+          <div className="wz-food-label-cut">✂ — — — — — — — — — — — — — — — — — — — — — — — — — — — — — — —</div>
+          {foodLabels.map((label, i) => (
+            <div key={i} className="wz-food-label-block">
+              <p className="wz-food-label-name">{label.product_name}</p>
+              <div className="wz-food-label-body">
+                {label.ingredients && (
+                  <p className="wz-food-label-row">
+                    <strong>Składniki:</strong> {label.ingredients}
+                  </p>
+                )}
+                {label.nutritional_info && (
+                  <p className="wz-food-label-row">
+                    <strong>Wartość odżywcza w 100g:</strong> {label.nutritional_info}
+                  </p>
+                )}
+                {label.storage_conditions && (
+                  <p className="wz-food-label-row wz-food-label-storage">
+                    <strong>{label.storage_conditions}</strong>
+                  </p>
+                )}
+                <div className="wz-food-label-meta">
+                  {label.production_date && (
+                    <p>Data produkcji: <span className="wz-food-label-dotted">{label.production_date}</span></p>
+                  )}
+                  {label.expiry_date && (
+                    <p>Należy spożyć do / nr partii: <span className="wz-food-label-dotted">{label.expiry_date}{label.batch_number ? ` / ${label.batch_number}` : ''}</span></p>
+                  )}
+                  <div className="wz-food-label-meta-row">
+                    {label.net_weight && <p>Masa netto: {label.net_weight}</p>}
+                    {label.quantity && <p>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
