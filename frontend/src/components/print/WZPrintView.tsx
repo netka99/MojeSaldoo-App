@@ -307,15 +307,16 @@ function FoodLabelBlocks({ foodLabels }: { foodLabels: FoodLabelData[] }) {
             )}
             <div className="wz-food-label-meta">
               {label.production_date && (
-                <p>Data produkcji: <span className="wz-food-label-dotted">{label.production_date}</span></p>
+                <p>Prod.: <span className="wz-food-label-dotted">{label.production_date}</span></p>
               )}
               {label.expiry_date && (
-                <p>Należy spożyć do / nr partii: <span className="wz-food-label-dotted">{label.expiry_date}{label.batch_number ? ` / ${label.batch_number}` : ''}</span></p>
+                <p>Spoż. do: <span className="wz-food-label-dotted">{label.expiry_date}</span></p>
               )}
-              <div className="wz-food-label-meta-row">
-                {label.net_weight && <p>Masa netto: {label.net_weight}</p>}
-                {label.quantity && <p>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
-              </div>
+              {label.batch_number && (
+                <p>Partia: <span className="wz-food-label-dotted">{label.batch_number}</span></p>
+              )}
+              {label.net_weight && <p>Netto: {label.net_weight}</p>}
+              {label.quantity && <p>Ilość: <span className="wz-food-label-dotted">{label.quantity} {label.unit}</span></p>}
             </div>
           </div>
         </div>
