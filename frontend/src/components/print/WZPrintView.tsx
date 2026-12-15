@@ -176,26 +176,26 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
       </section>
 
       <div className="wz-print-table-wrap">
-        <table className="wz-print-table" aria-label="Pozycje dokumentu">
+        <table className="wz-print-table" aria-label="Pozycje dokumentu" style={{ lineHeight: '1.2' }}>
           <thead>
             <tr>
-              <th className="narrow center" scope="col">Nr</th>
-              <th scope="col">Produkt</th>
-              <th className="num" scope="col">Ilość zamówiona</th>
-              <th className="num" scope="col">{isPZ ? 'Przyjęto' : 'Ilość dostarczona'}</th>
-              {!isPZ && <th className="num" scope="col">Zwroty</th>}
-              <th scope="col">J.m.</th>
+              <th className="narrow center" scope="col" style={{ padding: '1px 4px' }}>Nr</th>
+              <th scope="col" style={{ padding: '1px 4px' }}>Produkt</th>
+              <th className="num" scope="col" style={{ padding: '1px 4px' }}>Ilość zamówiona</th>
+              <th className="num" scope="col" style={{ padding: '1px 4px' }}>{isPZ ? 'Przyjęto' : 'Ilość dostarczona'}</th>
+              {!isPZ && <th className="num" scope="col" style={{ padding: '1px 4px' }}>Zwroty</th>}
+              <th scope="col" style={{ padding: '1px 4px' }}>J.m.</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.nr}>
-                <td className="center">{row.nr}</td>
-                <td>{row.product_name}</td>
-                <td className="num">{row.quantity_planned}</td>
-                <td className="num">{row.quantity_actual}</td>
-                {!isPZ && <td className="num">{row.quantity_returned}</td>}
-                <td>{row.unit}</td>
+                <td className="center" style={{ padding: '1px 4px' }}>{row.nr}</td>
+                <td style={{ padding: '1px 4px' }}>{row.product_name}</td>
+                <td className="num" style={{ padding: '1px 4px' }}>{row.quantity_planned}</td>
+                <td className="num" style={{ padding: '1px 4px' }}>{row.quantity_actual}</td>
+                {!isPZ && <td className="num" style={{ padding: '1px 4px' }}>{row.quantity_returned}</td>}
+                <td style={{ padding: '1px 4px' }}>{row.unit}</td>
               </tr>
             ))}
           </tbody>
@@ -213,31 +213,31 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
         <p className="wz-print-returns-heading">
           Potwierdzenie przyjęcia zwrotów / opakowań
         </p>
-        <table className="wz-print-table">
+        <table className="wz-print-table" style={{ lineHeight: '1.2' }}>
           <thead>
             <tr>
-              <th className="narrow center" scope="col">Nr</th>
-              <th scope="col">Nazwa produktu</th>
-              <th className="num" scope="col">Ilość</th>
-              <th scope="col">Powód zwrotu</th>
+              <th className="narrow center" scope="col" style={{ padding: '1px 4px' }}>Nr</th>
+              <th scope="col" style={{ padding: '1px 4px' }}>Nazwa produktu</th>
+              <th className="num" scope="col" style={{ padding: '1px 4px' }}>Ilość</th>
+              <th scope="col" style={{ padding: '1px 4px' }}>Powód zwrotu</th>
             </tr>
           </thead>
           <tbody>
             {return_documents && return_documents.length > 0
               ? return_documents.flatMap((zw: DeliveryDocumentPreviewReturnDocument) => zw.items).map((item, i) => (
                   <tr key={i}>
-                    <td className="center">{i + 1}</td>
-                    <td>{item.product_name}</td>
-                    <td className="num">{item.quantity_planned} {item.unit}</td>
-                    <td>{item.return_reason || '—'}</td>
+                    <td className="center" style={{ padding: '1px 4px' }}>{i + 1}</td>
+                    <td style={{ padding: '1px 4px' }}>{item.product_name}</td>
+                    <td className="num" style={{ padding: '1px 4px' }}>{item.quantity_planned} {item.unit}</td>
+                    <td style={{ padding: '1px 4px' }}>{item.return_reason || '—'}</td>
                   </tr>
                 ))
               : [1, 2].map((n) => (
                   <tr key={n} className="wz-print-empty-row">
-                    <td className="center">{n}</td>
-                    <td>&nbsp;</td>
-                    <td>&nbsp;</td>
-                    <td>&nbsp;</td>
+                    <td className="center" style={{ padding: '1px 4px' }}>{n}</td>
+                    <td style={{ padding: '1px 4px' }}>&nbsp;</td>
+                    <td style={{ padding: '1px 4px' }}>&nbsp;</td>
+                    <td style={{ padding: '1px 4px' }}>&nbsp;</td>
                   </tr>
                 ))
             }
