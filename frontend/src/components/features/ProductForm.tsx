@@ -1046,6 +1046,27 @@ export function ProductForm({
                 />
               </label>
 
+              <label className="block" htmlFor="food-shelf-life">
+                <span className="mb-1.5 block text-sm font-medium text-slate-800">Trwałość produktu (dni)</span>
+                <input
+                  id="food-shelf-life"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="np. 3"
+                  className={cn(
+                    'field-ios',
+                    shelfLifeDays?.trim()
+                      ? 'border-solid border-[#D4D2EE] bg-white'
+                      : 'border-dashed border-[#D4D2EE] bg-white placeholder:text-slate-500',
+                  )}
+                  {...register('shelf_life_days')}
+                />
+                {errors.shelf_life_days && (
+                  <p className="mt-1 text-xs text-red-500">{errors.shelf_life_days.message}</p>
+                )}
+                <p className="mt-1 text-xs text-slate-500">Używana do automatycznego wyliczenia terminu ważności na etykiecie.</p>
+              </label>
+
               <div>
                 <p className="mb-1.5 text-sm font-medium text-slate-800">Format numeru partii</p>
                 <p className="mb-2 text-xs text-slate-500">Domyślnie z ustawień firmy — możesz nadpisać per produkt</p>
