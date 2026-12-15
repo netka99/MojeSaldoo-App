@@ -82,14 +82,11 @@ export function openPrintFrame({ title, rootId, element, extraStyles }: OpenPrin
       console.error('print() failed', e);
     }
   };
-  // Wait for React to finish rendering before printing.
-  // rAF x2 is enough for simple views; food labels add more DOM so we use
-  // a short setTimeout to let React flush and paint fully.
-  iwin.requestAnimationFrame(() => {
-    iwin.requestAnimationFrame(() => {
-      iwin.setTimeout(runPrint, 150);
-    });
-  });
+
+  // Wait for React to finish rendering before triggering print.
+  // Strategy: show a "Drukuj" button in the iframe so the user triggers print
+  // themselves — this guarantees the full tree is painted before print().
+  injectPrintButton(idoc, iwin, runPrint);
 
   iwin.addEventListener(
     'afterprint',
@@ -106,6 +103,70 @@ export function openPrintFrame({ title, rootId, element, extraStyles }: OpenPrin
   );
 
   return true;
+}
+
+function injectPrintButton(doc: Document, win: Window, runPrint: () => void) {
+  const bar = doc.createElement('div');
+  bar.setAttribute('data-print-bar', '1');
+  bar.style.cssText = [
+    'position:fixed',
+    'bottom:0',
+    'left:0',
+    'right:0',
+    'z-index:9999',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'gap:12px',
+    'padding:12px 16px',
+    'background:#fff',
+    'border-top:1px solid #e2e8f0',
+    'box-shadow:0 -2px 8px rgba(0,0,0,0.08)',
+  ].join(';');
+
+  const btn = doc.createElement('button');
+  btn.textContent = 'Drukuj';
+  btn.style.cssText = [
+    'background:#5856D6',
+    'color:#fff',
+    'border:none',
+    'border-radius:14px',
+    'padding:10px 32px',
+    'font-size:15px',
+    'font-weight:600',
+    'cursor:pointer',
+    'font-family:inherit',
+  ].join(';');
+  btn.onclick = () => {
+    bar.style.display = 'none';
+    runPrint();
+  };
+
+  const closeBtn = doc.createElement('button');
+  closeBtn.textContent = 'Zamknij';
+  closeBtn.style.cssText = [
+    'background:transparent',
+    'color:#64748b',
+    'border:1px solid #cbd5e1',
+    'border-radius:14px',
+    'padding:10px 24px',
+    'font-size:15px',
+    'font-weight:500',
+    'cursor:pointer',
+    'font-family:inherit',
+  ].join(';');
+  closeBtn.onclick = () => {
+    win.dispatchEvent(new Event('afterprint'));
+  };
+
+  bar.appendChild(closeBtn);
+  bar.appendChild(btn);
+  doc.body.appendChild(bar);
+
+  // Also hide the bar from print output
+  const style = doc.createElement('style');
+  style.textContent = '@media print { [data-print-bar] { display: none !important; } }';
+  doc.head.appendChild(style);
 }
 
 function injectPrintBaseStyles(doc: Document) {
