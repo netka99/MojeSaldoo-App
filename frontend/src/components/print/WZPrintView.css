@@ -39,24 +39,12 @@
   align-self: center;
 }
 
-.wz-print-doc-box {
-  border: 1px solid #000;
-  padding: 4px 10px;
-  text-align: right;
-  min-width: 140px;
-}
-
-.wz-print-doc-number {
-  margin: 0 0 2px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.wz-print-doc-date {
+.wz-print-doc-inline {
   margin: 0;
   font-size: 11px;
   color: #333;
-  line-height: 1.4;
+  white-space: nowrap;
+  align-self: center;
 }
 
 .wz-print-meta {
@@ -237,7 +225,7 @@
 /* Food label blocks printed below WZ */
 .wz-food-labels {
   margin-top: 6px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 
@@ -245,14 +233,14 @@
   border: 1px solid #000;
   padding: 3px 6px;
   margin-bottom: 3px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
   page-break-inside: avoid;
   break-inside: avoid;
 }
 
 .wz-food-label-name {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   margin: 0 0 2px;
@@ -266,7 +254,7 @@
 
 .wz-food-label-row {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .wz-food-label-storage {

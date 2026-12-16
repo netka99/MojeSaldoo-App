@@ -124,15 +124,12 @@ export function WZPrintView({ preview, issuedByName, printSettings, foodLabels }
       <header className="wz-print-title-block">
         <div className="wz-print-title-row">
           <h1 className="wz-print-title">{typeLabel}</h1>
-          <div className="wz-print-doc-box">
-            {doc.document_number?.trim() && (
-              <p className="wz-print-doc-number">{doc.document_number.trim()}</p>
-            )}
-            <p className="wz-print-doc-date">Wystawiono: {formatPlDate(doc.issue_date)}</p>
-            {doc.delivered_at && (
-              <p className="wz-print-doc-date">Data dostawy: {formatPlDate(doc.delivered_at)}</p>
-            )}
-          </div>
+          <p className="wz-print-doc-inline">
+            {doc.document_number?.trim() && <strong>{doc.document_number.trim()}</strong>}
+            {doc.document_number?.trim() && ' · '}
+            Wystawiono: {formatPlDate(doc.issue_date)}
+            {doc.delivered_at && ` · Dostawa: ${formatPlDate(doc.delivered_at)}`}
+          </p>
         </div>
       </header>
 
