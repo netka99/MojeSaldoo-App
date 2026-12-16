@@ -190,7 +190,6 @@ function ReportsPageContent() {
   // YTD revenue for annual tax forecast (always Jan 1 → today)
   const ytdFrom = format(startOfYear(now), 'yyyy-MM-dd');
   const ytdTo = format(now, 'yyyy-MM-dd');
-  const ytdSales = useSalesSummaryReportQuery(ytdFrom, ytdTo);
   const ytdPl = useProfitLossQuery(ytdFrom, ytdTo);
 
   // Fixed costs for break-even and cost structure cards

@@ -31,10 +31,10 @@ class OrderApiTests(TestCase):
             role="admin",
             is_active=True,
         )
+        CompanyModule.objects.create(company=self.co, module="warehouses", is_enabled=True)
         self.user.current_company = self.co
         self.user.save(update_fields=["current_company"])
         CompanyModule.objects.create(company=self.co, module="orders", is_enabled=True)
-        CompanyModule.objects.create(company=self.co, module="warehouses", is_enabled=True)
         self.customer = Customer.objects.create(name="Buyer Co", company=self.co)
         self.product = Product.objects.create(
             name="API Product",

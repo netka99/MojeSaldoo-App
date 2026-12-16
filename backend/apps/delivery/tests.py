@@ -1250,7 +1250,7 @@ class DeliveryDocumentAPITests(TestCase):
         o = self._confirmed_order_with_line()
         ProductStock.objects.filter(
             product=self.product, warehouse=self.wh
-        ).update(quantity_reserved=Decimal("1.00"), quantity_available=Decimal("99.00"))
+        ).update(quantity_reserved=Decimal("1.00"), quantity_available=Decimal("1.00"))
         gen = self.client.get(self._url_generate(o.uuid))
         doc_id = gen.data["id"]
         line_id = gen.data["items"][0]["id"]
@@ -1446,7 +1446,7 @@ class DeliveryDocumentAPITests(TestCase):
         o = self._confirmed_order_two_products(Decimal("2.00"), Decimal("3.00"))
         ProductStock.objects.filter(product=self.product_b, warehouse=self.wh).update(
             quantity_reserved=Decimal("1.00"),
-            quantity_available=Decimal("99.00"),
+            quantity_available=Decimal("1.00"),
         )
         gen = self.client.get(self._url_generate(o.uuid))
         doc_id = gen.data["id"]
@@ -1524,7 +1524,7 @@ class DeliveryDocumentAPITests(TestCase):
         o = self._confirmed_order_two_lines_same_product()
         ProductStock.objects.filter(product=self.product, warehouse=self.wh).update(
             quantity_reserved=Decimal("2.00"),
-            quantity_available=Decimal("98.00"),
+            quantity_available=Decimal("2.00"),
         )
         gen = self.client.get(self._url_generate(o.uuid))
         doc_id = gen.data["id"]

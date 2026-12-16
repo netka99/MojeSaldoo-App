@@ -4,6 +4,34 @@ from django.db import migrations, models
 import uuid
 
 
+def _create_int_to_uuid_cast(apps, schema_editor):
+    """Postgres has no integer -> uuid cast, so `ALTER COLUMN id TYPE uuid`
+    (which Django emits for the primary keys below, and for every foreign key
+    pointing at them) fails. Create a temporary cast that maps an integer to a
+    deterministic uuid, so keys and the foreign keys referencing them are
+    converted consistently and existing rows survive."""
+    if schema_editor.connection.vendor != 'postgresql':
+        return
+    for sql_type in ('bigint', 'integer'):
+        schema_editor.execute(
+            f"CREATE FUNCTION tmp_{sql_type}_to_uuid({sql_type}) RETURNS uuid "
+            "LANGUAGE sql IMMUTABLE AS "
+            "$$ SELECT lpad(to_hex($1), 32, '0')::uuid $$"
+        )
+        schema_editor.execute(
+            f"CREATE CAST ({sql_type} AS uuid) "
+            f"WITH FUNCTION tmp_{sql_type}_to_uuid({sql_type})"
+        )
+
+
+def _drop_int_to_uuid_cast(apps, schema_editor):
+    if schema_editor.connection.vendor != 'postgresql':
+        return
+    for sql_type in ('integer', 'bigint'):
+        schema_editor.execute(f"DROP CAST ({sql_type} AS uuid)")
+        schema_editor.execute(f"DROP FUNCTION tmp_{sql_type}_to_uuid({sql_type})")
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -11,6 +39,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(_create_int_to_uuid_cast, migrations.RunPython.noop),
         migrations.RemoveField(
             model_name='customerproductprice',
             name='price_type',
@@ -77,4 +106,5 @@ class Migration(migrations.Migration):
             name='id',
             field=models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False),
         ),
+        migrations.RunPython(_drop_int_to_uuid_cast, migrations.RunPython.noop),
     ]

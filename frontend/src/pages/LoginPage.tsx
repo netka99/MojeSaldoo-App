@@ -152,6 +152,8 @@ export function LoginPage() {
             Zarejestruj się
           </Link>
         </p>
+
+        <p className="text-center text-xs text-muted-foreground/70">{__COMMIT_SHA__}</p>
       </div>
     </div>
   );

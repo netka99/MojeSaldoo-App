@@ -24,6 +24,11 @@ RUN npm ci
 
 COPY frontend/ /app/
 
+# .git is not part of the build context (see .containerignore), so the commit
+# shown on the login page has to be passed in from the host that has it.
+ARG COMMIT_SHA=unknown
+ENV VITE_COMMIT_SHA=$COMMIT_SHA
+
 RUN chown -R appuser:appuser /app
 
 USER appuser
